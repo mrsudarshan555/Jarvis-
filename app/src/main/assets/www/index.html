@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>Jarvis</title>
+<link rel="stylesheet" href="css/shell.css">
+</head>
+<body>
+<div id="stage"><iframe id="face" allow="autoplay; microphone" title="face"></iframe></div>
+<div id="hit"></div>
+
+<div id="caption"></div>
+<div id="toast"></div>
+
+<div id="bar">
+  <button id="kbBtn" class="rb" title="लिखकर बात करो" aria-label="keyboard">
+    <svg viewBox="0 0 24 24"><rect x="2.5" y="6" width="19" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/></svg>
+  </button>
+  <button id="micBtn" class="rb big" title="बोलो" aria-label="microphone">
+    <svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg>
+  </button>
+</div>
+<form id="typebar" hidden>
+  <input id="typeIn" type="text" autocomplete="off" placeholder="यहाँ लिखो…">
+  <button type="submit" id="typeGo">भेजो</button>
+</form>
+
+<button id="gear" title="Settings" aria-label="settings">
+  <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M18.7 5.3l-2.1 2.1M7.4 16.6l-2.1 2.1"/><circle cx="12" cy="12" r="6.6"/></svg>
+</button>
+
+<div id="panel" hidden>
+  <div id="phead">
+    <div id="ptitle">SETTINGS</div>
+    <div id="tabs">
+      <button data-tab="face" class="on">चेहरा</button>
+      <button data-tab="brain">Brain</button>
+      <button data-tab="voice">आवाज़</button>
+      <button data-tab="memory">Memory</button>
+      <button data-tab="log">Log</button>
+    </div>
+    <button id="pclose" aria-label="close">✕</button>
+  </div>
+  <div id="pbody"></div>
+</div>
+
+<div id="picker" hidden>
+  <div id="pkhead">
+    <input id="pkq" type="text" placeholder="मॉडल खोजो… (जैसे gpt, gemini, llama)">
+    <label><input type="checkbox" id="pkFree"> Free</label>
+    <label><input type="checkbox" id="pkTools"> Tools</label>
+    <button id="pkclose">✕</button>
+  </div>
+  <div id="pklist"></div>
+</div>
+
+<script src="config.local.js"></script>
+<script src="js/util.js"></script>
+<script src="js/settings.js"></script>
+<script src="js/bus.js"></script>
+<script src="js/vault.js"></script>
+<script src="js/persona.js"></script>
+<script src="js/brain.js"></script>
+<script src="js/speech.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/app.js"></script>
+<script>
+"use strict";
+window.addEventListener("load", async function () {
+  try { await J.vault.seed(); } catch (e) { console.error("seed", e); }
+  J.ui.init();
+  J.app.start();
+});
+</script>
+</body>
+</html>
