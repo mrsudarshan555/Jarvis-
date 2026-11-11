@@ -9,15 +9,27 @@
     groq:       { label: "Groq", base: "https://api.groq.com/openai/v1", model: "llama-3.3-70b-versatile" },
     openai:     { label: "OpenAI", base: "https://api.openai.com/v1", model: "gpt-4o-mini" },
     gemini:     { label: "Google Gemini", base: "https://generativelanguage.googleapis.com/v1beta/openai", model: "gemini-2.0-flash" },
-    custom:     { label: "Custom (अपना base URL)", base: "", model: "" },
+    custom:     { label: "Custom", base: "", model: "" },
   };
 
   var DEFAULTS = {
     provider: "openrouter",
     providers: {},            // per provider: {base, key, model}
     face: "board",
+    lang: "en",               // app language: English by default
     sttLang: "hi-IN",
     ttsEn: "en-GB",
+    voiceEngine: "gemini",    // gemini | android
+    gemVoice: "Charon",       // a male Gemini voice by default
+    gemKey: "",
+    gemModel: "gemini-3.8-flash-tts",
+    phone: true,              // let the model control the phone
+    confirmSms: true,         // ask on screen before an SMS goes out
+    builder: true,            // websites / apps / documents tools
+    codeOverlay: true,        // green live-code overlay switches on by itself while code is written
+    coderModel: "",           // optional separate model for the coding engine (default: the brain model)
+    ghToken: "",              // GitHub token for APK builds / publishing
+    ghPrivate: true,          // new GitHub repositories are private
     speak: true,
     welcome: true,
     lite: false,
@@ -44,6 +56,11 @@
       Object.assign(cur, patch);
       J.ls.set(KEY, cur);
       J.emit("settings", cur);
+    },
+    // key for Gemini voice: its own key, else the one saved for the Gemini brain provider
+    gemKey: function () {
+      var s = J.settings.get();
+      return s.gemKey || (s.providers.gemini && s.providers.gemini.key) || "";
     },
     // the provider config actually used for requests
     active: function () {

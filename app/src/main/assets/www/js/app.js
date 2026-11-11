@@ -15,10 +15,10 @@
 
   function errText(e) {
     if (e && e.friendly) return e.message;
-    if (e && e.code === "permission") return "Mic की permission चाहिए। Android settings में Jarvis को mic की इजाज़त दे दो।";
-    if (e && e.code === "unsupported") return "इस फोन पर आवाज़ पहचानने की सुविधा नहीं मिली। नीचे के keyboard से लिखकर बात करो।";
-    if (e && e.code === "network") return "आवाज़ पहचानने के लिए नेट चाहिए।";
-    return "कुछ गड़बड़ हो गई: " + (e && (e.message || e.code) || e);
+    if (e && e.code === "permission") return J.t("errMic");
+    if (e && e.code === "unsupported") return J.t("errUnsupported");
+    if (e && e.code === "network") return J.t("errNetwork");
+    return J.t("errGeneric", { msg: (e && (e.message || e.code) || e) });
   }
 
   var App = J.app = {
@@ -27,9 +27,9 @@
       var s = J.settings.get();
       J.ui.loadFace(s.face);
       var a = J.settings.active();
-      if (!a.key) J.ui.caption("पहले Settings (⚙) → Brain में API key डालो।", 8000);
+      if (!a.key) J.ui.caption(J.t("noKey"), 8000);
       else if (s.welcome && s.speak) {
-        setTimeout(function () { App.sayDirect("All systems online, sir. What are we working on today?"); }, 1800);
+        setTimeout(function () { App.sayDirect(J.t("welcome")); }, 1800);
       }
     },
     // speak a fixed line without calling the model
@@ -41,6 +41,7 @@
     interrupt: function () {
       if (abort) { try { abort.abort(); } catch (e) {} }
       J.speech.stop();
+      J.phone.cancel();
       if (listening) J.speech.cancelListen();
     },
     // the user's message (typed or spoken)
@@ -63,8 +64,9 @@
         });
         J.addLog("jarvis", reply);
         J.ui.caption(shown || reply, 7000);
+        await J.phone.flush();   // calls / app launches start only after Jarvis has finished speaking
       } catch (e) {
-        if (e && e.name === "AbortError") { J.addLog("sys", "(रोक दिया)"); }
+        if (e && e.name === "AbortError") { J.addLog("sys", J.t("stopped")); }
         else {
           var msg = errText(e);
           J.addLog("sys", msg + (e && e.detail ? "  [" + e.detail + "]" : ""));
@@ -81,9 +83,9 @@
       var wasActive = busy || J.speech.speaking();
       if (wasActive) App.interrupt();
       try {
-        J.ui.caption("सुन रहा हूँ…", 0);
+        J.ui.caption(J.t("listening"), 0);
         var text = await J.speech.listen();
-        if (!text) { J.ui.caption("कुछ सुनाई नहीं दिया।", 2500); return; }
+        if (!text) { J.ui.caption(J.t("heardNothing"), 2500); return; }
         await App.handleText(text);
       } catch (e) {
         var msg = errText(e);
@@ -91,6 +93,7 @@
       }
     },
   };
-  J.on("partial", function (t) { if (listening) J.ui.caption(t || "सुन रहा हूँ…", 0); });
-  J.on("note", function (kind, path) { J.ui.toast("memory: " + path); });
+  J.on("partial", function (t) { if (listening) J.ui.caption(t || J.t("listening"), 0); });
+  J.on("phone", function (txt) { J.ui.toast(String(txt).replace(/^(OK|ERROR): /, "")); });
+  J.on("note", function (kind, path) { J.ui.toast(J.t("toastMemory", { path: path })); });
 })();

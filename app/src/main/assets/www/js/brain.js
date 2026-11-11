@@ -19,8 +19,26 @@
       parameters: { type: "object", properties: props, required: req } } };
   }
 
+  // note tools always; phone tools only inside the Android app and when switched on; builder tools when the Builder is on
+  function toolList() {
+    var t = TOOLS;
+    if (J.phone && J.phone.enabled()) t = t.concat(J.phone.TOOLS);
+    if (J.builder && J.builder.enabled()) t = t.concat(J.builder.TOOLS);
+    return t;
+  }
+
   async function runTool(name, args) {
     try {
+      if (name.indexOf("phone_") === 0) {
+        var pr = await J.phone.run(name, args);
+        J.addLog("sys", name + " → " + pr);
+        return pr;
+      }
+      if (J.builder && J.builder.enabled() && J.builder.owns(name)) {
+        var br = await J.builder.run(name, args);
+        J.addLog("sys", name + " → " + String(br).slice(0, 160));
+        return br;
+      }
       if (name === "read_note") {
         var t = await J.vault.read(args.path);
         return t == null ? "NOT FOUND: " + args.path : t.slice(0, 12000);
@@ -47,22 +65,22 @@
     var msg = "";
     try { var j = JSON.parse(body); msg = (j.error && (j.error.message || j.error)) || ""; } catch (e) { msg = String(body).slice(0, 160); }
     var h = "";
-    if (status === 401 || status === 403) h = "API key सही नहीं है। Settings में जाकर key देख लो।";
-    else if (status === 402) h = "OpenRouter में credit ख़त्म है। Credit डालना पड़ेगा।";
-    else if (status === 429) h = "बहुत ज़्यादा requests हो गईं। थोड़ी देर बाद फिर बोलना।";
-    else if (status === 404) h = "यह मॉडल नहीं मिला। Settings में दूसरा मॉडल चुनो।";
-    else if (status >= 500) h = "सर्वर में दिक्कत है। थोड़ी देर बाद फिर कोशिश करो।";
-    else h = "API से जवाब नहीं आया।";
+    if (status === 401 || status === 403) h = J.t("errKey");
+    else if (status === 402) h = J.t("errCredit");
+    else if (status === 429) h = J.t("errRate");
+    else if (status === 404) h = J.t("errModel404");
+    else if (status >= 500) h = J.t("errServer");
+    else h = J.t("errNoReply");
     var e = new Error(h); e.status = status; e.detail = String(msg); e.friendly = true;
     return e;
   }
 
   async function callModel(messages, useTools, signal, onText) {
     var a = J.settings.active();
-    if (!a.key) { var ne = new Error("API key नहीं डली है। Settings के Brain tab में key डाल दो।"); ne.friendly = true; ne.noKey = true; throw ne; }
-    if (!a.base || !a.model) { var me = new Error("Base URL या मॉडल ख़ाली है। Settings में भर दो।"); me.friendly = true; throw me; }
+    if (!a.key) { var ne = new Error(J.t("errNoKey")); ne.friendly = true; ne.noKey = true; throw ne; }
+    if (!a.base || !a.model) { var me = new Error(J.t("errNoBase")); me.friendly = true; throw me; }
     var body = { model: a.model, messages: messages, stream: true, temperature: J.settings.get().temperature };
-    if (useTools) { body.tools = TOOLS; body.tool_choice = "auto"; }
+    if (useTools) { body.tools = toolList(); body.tool_choice = "auto"; }
     var headers = { "Content-Type": "application/json", "Authorization": "Bearer " + a.key };
     if (a.provider === "openrouter") {
       headers["HTTP-Referer"] = "https://github.com/mrsudarshan555/Jarvis-";
@@ -73,7 +91,7 @@
       res = await fetch(a.base + "/chat/completions", { method: "POST", headers: headers, body: JSON.stringify(body), signal: signal });
     } catch (e) {
       if (e && e.name === "AbortError") throw e;
-      var ne2 = new Error("नेट नहीं चल रहा, या server तक पहुँच नहीं हुई।"); ne2.friendly = true; ne2.network = true; throw ne2;
+      var ne2 = new Error(J.t("errOffline")); ne2.friendly = true; ne2.network = true; throw ne2;
     }
     if (!res.ok) throw friendly(res.status, await res.text());
 
@@ -90,7 +108,7 @@
         var data = line.slice(5).trim();
         if (!data || data === "[DONE]") continue;
         var j; try { j = JSON.parse(data); } catch (e) { continue; }
-        if (j.error) { var ee = new Error("मॉडल ने error दिया।"); ee.friendly = true; ee.detail = String(j.error.message || ""); throw ee; }
+        if (j.error) { var ee = new Error(J.t("errModelErr")); ee.friendly = true; ee.detail = String(j.error.message || ""); throw ee; }
         var ch = j.choices && j.choices[0];
         if (!ch) continue;
         var d = ch.delta || {};
@@ -163,7 +181,7 @@
           var d = (e && e.detail || "").toLowerCase();
           if (useTools && e && e.status && (e.status === 404 || e.status === 400) && /tool|function/.test(d)) {
             noTools[model] = true;
-            J.addLog("sys", "यह मॉडल notes वाले tools नहीं चलाता; बिना memory tools के चल रहा हूँ।");
+            J.addLog("sys", J.t("logNoTools"));
             round--; continue;
           }
           throw e;
