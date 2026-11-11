@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   apk:
@@ -32,10 +32,10 @@ jobs:
           IS_PRIVATE: ${{ github.event.repository.private }}
         run: |
           if [ "$IS_PRIVATE" = "true" ] && [ -n "$OR_KEY" ]; then
-            jq -nr --arg k "$OR_KEY" '"window.JARVIS_LOCAL = " + ({openrouterKey:$k}|tojson) + ";"' > app/src/main/assets/www/config.local.js
+            jq -nr --arg k "$OR_KEY" '"window.JARVIS_LOCAL = " + ({openrouterKey:$k}|tojson) + ";"' > app/src/main/assets/www/js/local.js
             echo "OpenRouter key embedded (private repo)."
           else
-            echo "OpenRouter key NOT embedded (repo is public, or secret KEY_ is empty). Enter it in the app: Settings > Brain."
+            echo "OpenRouter key NOT embedded (repo is public, or secret KEY_ is empty). Enter it in the app."
           fi
 
       - name: Build debug APK
@@ -46,3 +46,10 @@ jobs:
           name: Jarvis-apk
           path: app/build/outputs/apk/debug/app-debug.apk
           retention-days: 30
+
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.run_number }}
+          name: Jarvis build ${{ github.run_number }}
+          files: app/build/outputs/apk/debug/app-debug.apk
