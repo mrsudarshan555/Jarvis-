@@ -29,7 +29,7 @@ jobs:
           IS_PRIVATE: ${{ github.event.repository.private }}
         run: |
           if [ "$IS_PRIVATE" = "true" ] && [ -n "$OR_KEY" ]; then
-            jq -nc --arg k "$OR_KEY" 'window.JARVIS_LOCAL = {"openrouterKey":$k}' > app/src/main/assets/www/js/registry.js
+            jq -nc --arg k "$OR_KEY" '{"openrouterKey": $k}' | sed 's/^/window.JARVIS_LOCAL = /' > app/src/main/assets/www/js/registry.js
             echo "OpenRouter key embedded (private repo)."
           else
             echo "OpenRouter key NOT embedded (repo is public, or secret KEY_ is empty). Enter it in app."
