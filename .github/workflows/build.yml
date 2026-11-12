@@ -2,7 +2,7 @@ name: Build APK
 
 on:
   push:
-    branches: [main, master]
+    branches: [ "*" ]
   workflow_dispatch:
 
 permissions:
@@ -16,26 +16,23 @@ jobs:
 
       - uses: actions/setup-java@v4
         with:
-          distribution: temurin
-          java-version: "17"
+          distribution: 'temurin'
+          java-version: '17'
 
       - uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: "8.7"
+          gradle-version: '8.7'
 
-      # The OpenRouter key lives in the repo secret KEY_. It is baked into the APK ONLY when
-      # this repository is private (an APK or artifact of a public repo is downloadable by
-      # anyone). In a public repo the key is skipped; type it once in the app instead.
       - name: Embed OpenRouter key (private repo only)
         env:
           OR_KEY: ${{ secrets.KEY_ }}
           IS_PRIVATE: ${{ github.event.repository.private }}
         run: |
           if [ "$IS_PRIVATE" = "true" ] && [ -n "$OR_KEY" ]; then
-            jq -nr --arg k "$OR_KEY" '"window.JARVIS_LOCAL = " + ({openrouterKey:$k}|tojson) + ";"' > app/src/main/assets/www/config.local.js
+            jq -nc --arg k "$OR_KEY" '{"openrouterKey": $k}' | sed 's/^/window.JARVIS_LOCAL = /' > app/src/main/assets/www/js/registry.js
             echo "OpenRouter key embedded (private repo)."
           else
-            echo "OpenRouter key NOT embedded (repo is public, or secret KEY_ is empty). Enter it in the app: Settings > Brain."
+            echo "OpenRouter key NOT embedded (repo is public, or secret KEY_ is empty). Enter it in app."
           fi
 
       - name: Build debug APK
