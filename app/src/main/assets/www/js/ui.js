@@ -76,7 +76,7 @@
         b.classList.toggle("on", b.getAttribute("data-tab") === tab);
       });
       var body = $("pbody"); body.scrollTop = 0;
-      ({ face: tabFace, brain: tabBrain, voice: tabVoice, lang: tabLang, phone: tabPhone, build: function (b) { J.builderUI.tab(b); }, memory: tabMemory, log: tabLog })[tab](body);
+      ({ face: tabFace, brain: tabBrain, voice: tabVoice, lang: tabLang, phone: tabPhone, build: function (b) { J.builderUI.tab(b); }, tools: function (b) { J.toolsUI.tab(b); }, memory: tabMemory, log: tabLog })[tab](body);
     },
   };
 

@@ -32,7 +32,8 @@
     fn("phone_torch", "Turn the phone's flashlight (torch) on, off or toggle it.",
       { state: prop("string", "on, off or toggle", { enum: ["on", "off", "toggle"] }) }, ["state"]),
     fn("phone_open_app", "Open an installed app. The app opens right after you finish speaking.",
-      { name: prop("string", "The app's name as installed, usually in Latin letters, e.g. YouTube, WhatsApp, Camera") }, ["name"]),
+      { name: prop("string", "The app's name as installed, usually in Latin letters, e.g. YouTube, WhatsApp, Camera"),
+        immediate: prop("boolean", "true when you will work on the app's screen right away with the screen tools: it then opens at once instead of after you finish speaking") }, ["name"]),
     fn("phone_volume", "Read or change the phone volume.",
       { action: prop("string", "set (needs level), up, down, mute, unmute or get", { enum: ["set", "up", "down", "mute", "unmute", "get"] }),
         level: prop("integer", "0-100, for action set"),
@@ -54,6 +55,14 @@
       o.seconds = (parseInt(a.minutes, 10) || 0) * 60 + (parseInt(a.seconds, 10) || 0);
       delete o.minutes;
     }
+    if (act === "calendar_event") {
+      var b = Date.parse(a.start);
+      if (isNaN(b)) b = Date.now() + 3600000;
+      o.begin = b;
+      o.end = b + (parseInt(a.duration_minutes, 10) || 60) * 60000;
+    }
+    if (act === "whatsapp") o.cc = J.settings.get().countryCode || "91";
+    delete o.immediate;
     return o;
   }
 
@@ -86,7 +95,11 @@
     run: async function (tool, args) {
       var act = String(tool).replace(/^phone_/, "");
       var r = await call(act, prep(act, args || {}));
-      if (r.ok && r.defer) deferred.push(r.id);
+      if (r.ok && r.defer) {
+        // "immediate": the model will use the screen tools on what opens, so it must open now, not after speaking
+        if (args && args.immediate) { try { J.native().phoneCommit(r.id); } catch (e) {} }
+        else deferred.push(r.id);
+      }
       var out = (r.ok ? "OK: " : "ERROR: ") + r.message;
       J.emit("phone", out);
       return out;

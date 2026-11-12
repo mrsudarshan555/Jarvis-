@@ -30,6 +30,11 @@
     coderModel: "",           // optional separate model for the coding engine (default: the brain model)
     ghToken: "",              // GitHub token for APK builds / publishing
     ghPrivate: true,          // new GitHub repositories are private
+    screen: true,             // screen tools (needs the accessibility service switched on in Android)
+    visionModel: "",          // optional model that can look at pictures, for look_at_screen (default: the brain model)
+    countryCode: "91",        // added to local numbers when opening WhatsApp chats
+    tgToken: "",              // Telegram bot token, for telegram_send_message
+    tgChat: "",               // Telegram chat id
     speak: true,
     welcome: true,
     lite: false,

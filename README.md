@@ -15,6 +15,12 @@ The Jarvis circuit-board agent, running entirely on an Android phone: no PC, no 
   - **Safety:** previews open in their own sandboxed WebView on a separate origin without the Jarvis bridge, so a generated site cannot read your keys or use the phone actions.
   - Keep Jarvis open while a job runs (1-4 min for code, 4-10 min for an APK).
 
+- **Tools (new):** about 100 tools in all. Only ~28 are shown to the model on every turn; the rest are listed by name in its instructions and it fetches them with `find_tool` and calls them with `run_tool` (the same idea as Maya).
+  - **Screen control:** Jarvis reads and operates any app (`read_screen_elements`, `tap_text`, `type_text`, `scroll_screen`, `go_back`, `go_home`, `tap_coordinates`, `swipe_screen`, `wait_for_screen_text`, `take_screenshot`, `lock_device`...) and can look at it (`look_at_screen`: a screenshot goes to a vision-capable model, Android 11+). Switch it on once: Android Settings > Accessibility > *Jarvis screen control* (on Android 13+ first App info > menu > *Allow restricted settings*). Settings > Tools has the buttons and a test.
+  - **More phone tools:** battery, brightness, ringer, settings pages, clipboard, links, e-mail draft, calendar event, maps / navigation, location, media keys, YouTube, WhatsApp chat (message typed in, not sent), contacts, call log, answer / end call, apps, storage, alarms, camera.
+  - **Online (no API keys):** `search_web` (DuckDuckGo, Wikipedia as fallback), `read_url`, `get_news` (Google News), `get_weather` (Open-Meteo), `get_current_time`, stocks / crypto / forex (Yahoo Finance, CoinGecko, open.er-api.com), `telegram_send_message`, and GitHub (`github_*`: files, issues, pull requests, build status).
+  - **Safety:** web, screen, message and GitHub text is passed to the model as data and it is told never to follow instructions in it; it must ask before sending messages, spending money, posting or deleting.
+
 ## Build
 
 Push to `main`. GitHub Actions builds the APK: Actions tab -> latest run -> Artifacts -> `Jarvis-apk`.

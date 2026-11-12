@@ -395,6 +395,8 @@
 
   J.gh = {
     token: function () { return cfg().token; },
+    api: gh,
+    whoami: whoami,
     // Settings → Builder "Test" button
     test: async function () { return await whoami(); },
     build: function () { return build; },

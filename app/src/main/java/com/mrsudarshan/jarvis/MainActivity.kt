@@ -12,6 +12,7 @@ import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
 import android.media.AudioManager
 import android.net.Uri
+import android.provider.Settings
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -52,6 +53,7 @@ class MainActivity : Activity() {
     private lateinit var web: WebView
     private lateinit var vaultRoot: File
     private lateinit var projRoot: File
+    private val extras by lazy { Extras(this) }
     private var printWeb: WebView? = null
     private var pickId: String? = null
     private var pickSlug: String = ""
@@ -66,7 +68,7 @@ class MainActivity : Activity() {
     // phone actions
     private val permCallbacks = HashMap<Int, () -> Unit>()
     private var permSeq = 100
-    private val pendingLaunch = HashMap<String, () -> Unit>()
+    internal val pendingLaunch = HashMap<String, () -> Unit>()
     private var torchOn = false
     private var torchId: String? = null
     private var torchCb: CameraManager.TorchCallback? = null
@@ -300,11 +302,11 @@ class MainActivity : Activity() {
 
     // ------------------------------------------------------------------ phone actions
 
-    private fun has(p: String): Boolean =
+    internal fun has(p: String): Boolean =
         Build.VERSION.SDK_INT < 23 || checkSelfPermission(p) == PackageManager.PERMISSION_GRANTED
 
     /** Ask for any missing permissions, then run [then] (also when they were denied: check has() inside). */
-    private fun ensure(perms: Array<String>, then: () -> Unit) {
+    internal fun ensure(perms: Array<String>, then: () -> Unit) {
         val missing = perms.filter { !has(it) }
         if (missing.isEmpty() || Build.VERSION.SDK_INT < 23) {
             then()
@@ -316,7 +318,7 @@ class MainActivity : Activity() {
     }
 
     /** Answer the JavaScript side. [defer] = a launch is staged and waits for phoneCommit(). */
-    private fun done(id: String, ok: Boolean, msg: String, defer: Boolean = false) {
+    internal fun done(id: String, ok: Boolean, msg: String, defer: Boolean = false) {
         val o = JSONObject().put("ok", ok).put("message", msg).put("defer", defer)
         js("onPhoneResult(${q(id)}, ${q(o.toString())})")
     }
@@ -343,7 +345,7 @@ class MainActivity : Activity() {
                 "torch" -> phoneTorch(id, a)
                 "open_app" -> phoneOpenApp(id, a)
                 "volume" -> phoneVolume(id, a)
-                else -> done(id, false, "Unknown phone action: $name")
+                else -> extras.handle(id, name, a)
             }
         }
     }
@@ -351,7 +353,7 @@ class MainActivity : Activity() {
     // ---- name matching (contacts and apps)
 
     /** Lower-case, keep letters (including Devanagari marks) and digits only. */
-    private fun norm(s: String): String =
+    internal fun norm(s: String): String =
         java.text.Normalizer.normalize(s, java.text.Normalizer.Form.NFC)
             .replace("\u200c", "").replace("\u200d", "")
             .lowercase(Locale.ROOT)
@@ -374,7 +376,7 @@ class MainActivity : Activity() {
         return if (g != null) (listOf(n) + g.toList()).distinct() else listOf(n)
     }
 
-    private fun score(name: String, terms: List<String>): Int {
+    internal fun score(name: String, terms: List<String>): Int {
         val n = norm(name)
         val words = n.split(' ')
         var best = 0
@@ -397,7 +399,7 @@ class MainActivity : Activity() {
         Regex("^\\+?[0-9][0-9 \\-().]{4,}$").matches(s.trim())
 
     /** Contacts that match best (name to number). Several entries = ambiguous. Run off the main thread. */
-    private fun findContacts(query: String): List<Pair<String, String>> {
+    internal fun findContacts(query: String): List<Pair<String, String>> {
         val terms = termsFor(query)
         val found = LinkedHashMap<String, Pair<String, String>>()
         val scores = HashMap<String, Int>()
@@ -419,7 +421,7 @@ class MainActivity : Activity() {
     }
 
     /** Turn "Mummy" or "+91 98..." into a (display name, number) pair, or answer with why not. */
-    private fun resolveRecipient(id: String, who: String, ok: (String, String) -> Unit) {
+    internal fun resolveRecipient(id: String, who: String, ok: (String, String) -> Unit) {
         if (who.isBlank()) {
             done(id, false, "No recipient was given.")
             return
@@ -698,6 +700,10 @@ class MainActivity : Activity() {
         } catch (e: Exception) {
             null
         }
+    }
+
+    private fun screenDone(id: String, o: JSONObject) {
+        js("onScreenResult(${q(id)}, ${q(o.toString())})")
     }
 
     private fun builderDone(id: String, o: JSONObject) {
@@ -1156,6 +1162,109 @@ class MainActivity : Activity() {
             }
         }
 
+        // ---- screen control (accessibility service) and the web
+        @JavascriptInterface
+        fun screenStatus(): String = JSONObject()
+            .put("enabled", JarvisAccessibilityService.instance != null)
+            .put("sdk", Build.VERSION.SDK_INT)
+            .toString()
+
+        @JavascriptInterface
+        fun screenAction(id: String, name: String, argsJson: String) {
+            runOnUiThread {
+                val svc = JarvisAccessibilityService.instance
+                if (svc == null) {
+                    screenDone(id, JSONObject().put("ok", false).put("message",
+                        "Screen control is off. The user must switch on Jarvis under Settings > Accessibility."))
+                } else {
+                    val args = try { JSONObject(argsJson) } catch (e: Exception) { JSONObject() }
+                    svc.run(name, args) { r -> screenDone(id, r) }
+                }
+            }
+        }
+
+        @JavascriptInterface
+        fun openAccessibilitySettings() {
+            runOnUiThread {
+                try {
+                    startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                } catch (e: Exception) {
+                    // nothing else to do
+                }
+            }
+        }
+
+        /** Generic web request done natively (no CORS limits). Answers {ok, status, url, type, text}. */
+        @JavascriptInterface
+        fun httpFetch(id: String, url: String, method: String, headersJson: String, body: String, maxBytes: Int) {
+            Thread {
+                try {
+                    var u = java.net.URL(url)
+                    var m = if (method.isBlank()) "GET" else method.uppercase()
+                    var data: ByteArray? = if (body.isNotEmpty()) body.toByteArray(Charsets.UTF_8) else null
+                    val hdr = try { JSONObject(headersJson) } catch (e: Exception) { JSONObject() }
+                    var conn: java.net.HttpURLConnection? = null
+                    for (hop in 0 until 6) {
+                        val cc = u.openConnection() as java.net.HttpURLConnection
+                        cc.instanceFollowRedirects = false
+                        cc.connectTimeout = 15000
+                        cc.readTimeout = 30000
+                        cc.requestMethod = m
+                        cc.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Mobile Safari/537.36")
+                        cc.setRequestProperty("Accept-Language", "en-US,en;q=0.9,hi;q=0.8")
+                        val keys = hdr.keys()
+                        while (keys.hasNext()) {
+                            val k = keys.next()
+                            cc.setRequestProperty(k, hdr.optString(k))
+                        }
+                        val d = data
+                        if (d != null && (m == "POST" || m == "PUT" || m == "PATCH")) {
+                            cc.doOutput = true
+                            cc.outputStream.use { it.write(d) }
+                        }
+                        val code = cc.responseCode
+                        if (code == 301 || code == 302 || code == 303 || code == 307 || code == 308) {
+                            val loc = cc.getHeaderField("Location")
+                            if (loc != null) {
+                                u = java.net.URL(u, loc)
+                                cc.disconnect()
+                                if (code != 307 && code != 308) {
+                                    m = "GET"
+                                    data = null
+                                }
+                                continue
+                            }
+                        }
+                        conn = cc
+                        break
+                    }
+                    val c = conn ?: throw java.io.IOException("too many redirects")
+                    val code = c.responseCode
+                    val stream = if (code in 200..399) c.inputStream else (c.errorStream ?: c.inputStream)
+                    val limit = if (maxBytes > 0) maxBytes else 1500000
+                    val buf = java.io.ByteArrayOutputStream()
+                    stream.use { st ->
+                        val tmp = ByteArray(8192)
+                        var total = 0
+                        while (total < limit) {
+                            val n = st.read(tmp, 0, minOf(tmp.size, limit - total))
+                            if (n < 0) break
+                            buf.write(tmp, 0, n)
+                            total += n
+                        }
+                    }
+                    val type = c.contentType ?: ""
+                    val cs = Regex("charset=([A-Za-z0-9_-]+)", RegexOption.IGNORE_CASE).find(type)?.groupValues?.get(1) ?: "UTF-8"
+                    val text = try { String(buf.toByteArray(), charset(cs)) } catch (e: Exception) { String(buf.toByteArray(), Charsets.UTF_8) }
+                    builderDone(id, JSONObject().put("ok", code in 200..299).put("status", code)
+                        .put("url", u.toString()).put("type", type).put("text", text))
+                } catch (e: Exception) {
+                    builderDone(id, JSONObject().put("ok", false).put("status", 0)
+                        .put("message", e.message ?: e.javaClass.simpleName))
+                }
+            }.start()
+        }
+
         // ---- phone actions: answers come back through window.__native.onPhoneResult
         @JavascriptInterface
         fun phoneAction(id: String, name: String, argsJson: String) {
@@ -1178,6 +1287,10 @@ class MainActivity : Activity() {
             .put("sms", has(Manifest.permission.SEND_SMS))
             .put("contacts", has(Manifest.permission.READ_CONTACTS))
             .put("mic", has(Manifest.permission.RECORD_AUDIO))
+            .put("location", has(Manifest.permission.ACCESS_FINE_LOCATION) || has(Manifest.permission.ACCESS_COARSE_LOCATION))
+            .put("calllog", has(Manifest.permission.READ_CALL_LOG))
+            .put("answer", has(Manifest.permission.ANSWER_PHONE_CALLS))
+            .put("settings", Settings.System.canWrite(this@MainActivity))
             .toString()
 
         @JavascriptInterface
@@ -1187,7 +1300,11 @@ class MainActivity : Activity() {
                     arrayOf(
                         Manifest.permission.CALL_PHONE,
                         Manifest.permission.SEND_SMS,
-                        Manifest.permission.READ_CONTACTS
+                        Manifest.permission.READ_CONTACTS,
+                        Manifest.permission.ACCESS_FINE_LOCATION,
+                        Manifest.permission.ACCESS_COARSE_LOCATION,
+                        Manifest.permission.READ_CALL_LOG,
+                        Manifest.permission.ANSWER_PHONE_CALLS
                     )
                 ) { done(id, true, "ok") }
             }

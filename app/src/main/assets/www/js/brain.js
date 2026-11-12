@@ -4,7 +4,7 @@
   var J = window.J;
   var HKEY = "jarvis.history.v1";
   var MAX_CTX = 24;          // messages of past conversation sent with each turn
-  var MAX_ROUNDS = 6;        // tool-call rounds per turn
+  var MAX_ROUNDS = 14;       // tool-call rounds per turn (screen tasks need many small steps)
 
   var TOOLS = [
     fn("read_note", "Read one Markdown note from the vault.", { path: str("Vault-relative path, e.g. VAULT-INDEX.md") }, ["path"]),
@@ -21,14 +21,28 @@
 
   // note tools always; phone tools only inside the Android app and when switched on; builder tools when the Builder is on
   function toolList() {
-    var t = TOOLS;
-    if (J.phone && J.phone.enabled()) t = t.concat(J.phone.TOOLS);
-    if (J.builder && J.builder.enabled()) t = t.concat(J.builder.TOOLS);
-    return t;
+    // notes + the core tools of every switched-on group + find_tool / run_tool for the rest (registry.js)
+    return J.reg ? TOOLS.concat(J.reg.visible(), J.reg.META) : TOOLS;
   }
 
   async function runTool(name, args) {
     try {
+      if (J.reg) {
+        if (name === "find_tool") {
+          var fr = J.reg.find(args.query);
+          J.addLog("sys", "find_tool " + (args.query || "") + " → " + fr.split("\n")[0].slice(0, 120));
+          return fr;
+        }
+        if (name === "run_tool") {
+          name = String(args.name || "");
+          args = args.args && typeof args.args === "object" ? args.args : {};
+        }
+        if (J.reg.has(name)) {
+          var rr = await J.reg.run(name, args);
+          J.addLog("sys", name + " → " + String(rr).slice(0, 160));
+          return rr;
+        }
+      }
       if (name.indexOf("phone_") === 0) {
         var pr = await J.phone.run(name, args);
         J.addLog("sys", name + " → " + pr);
