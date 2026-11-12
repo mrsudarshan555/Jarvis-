@@ -22,7 +22,7 @@
   // note tools always; phone tools only inside the Android app and when switched on; builder tools when the Builder is on
   function toolList() {
     // notes + the core tools of every switched-on group + find_tool / run_tool for the rest (registry.js)
-    return J.reg ? J.reg.clean(TOOLS.concat(J.reg.visible(), J.reg.META)) : TOOLS;
+    return J.reg ? TOOLS.concat(J.reg.visible(), J.reg.META) : TOOLS;
   }
 
   async function runTool(name, args) {
@@ -34,12 +34,8 @@
           return fr;
         }
         if (name === "run_tool") {
-          var inner = args.args;
-          if (!inner && typeof args.args_json === "string" && args.args_json.trim()) {
-            try { inner = JSON.parse(args.args_json); } catch (e) { return "ERROR: args_json is not valid JSON. Send an object like {\"query\":\"battery\"}."; }
-          }
           name = String(args.name || "");
-          args = inner && typeof inner === "object" ? inner : {};
+          args = args.args && typeof args.args === "object" ? args.args : {};
         }
         if (J.reg.has(name)) {
           var rr = await J.reg.run(name, args);
@@ -81,14 +77,7 @@
 
   function friendly(status, body) {
     var msg = "";
-    try {
-      var j = JSON.parse(body);
-      if (Array.isArray(j)) j = j[0] || {};          // Gemini sends its errors as [ { "error": ... } ]
-      var er = j.error;
-      msg = (er && (er.message || (typeof er === "string" ? er : ""))) || j.message || "";
-      if (er && er.metadata && er.metadata.raw) msg += " · " + String(er.metadata.raw).slice(0, 200);   // OpenRouter: what the real model said
-      if (typeof msg !== "string") msg = JSON.stringify(msg);
-    } catch (e) { msg = String(body).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().slice(0, 200); }
+    try { var j = JSON.parse(body); msg = (j.error && (j.error.message || j.error)) || ""; } catch (e) { msg = String(body).slice(0, 160); }
     var h = "";
     if (status === 401 || status === 403) h = J.t("errKey");
     else if (status === 402) h = J.t("errCredit");
@@ -96,7 +85,7 @@
     else if (status === 404) h = J.t("errModel404");
     else if (status >= 500) h = J.t("errServer");
     else h = J.t("errNoReply");
-    var e = new Error(h); e.status = status; e.detail = ("HTTP " + status + (msg ? " · " + msg : "")).slice(0, 400); e.friendly = true;
+    var e = new Error(h); e.status = status; e.detail = String(msg); e.friendly = true;
     return e;
   }
 
@@ -133,7 +122,6 @@
         var data = line.slice(5).trim();
         if (!data || data === "[DONE]") continue;
         var j; try { j = JSON.parse(data); } catch (e) { continue; }
-        if (Array.isArray(j)) j = j[0] || {};
         if (j.error) { var ee = new Error(J.t("errModelErr")); ee.friendly = true; ee.detail = String(j.error.message || ""); throw ee; }
         var ch = j.choices && j.choices[0];
         if (!ch) continue;
@@ -200,38 +188,17 @@
       for (var round = 0; round < MAX_ROUNDS; round++) {
         var useTools = !noTools[model];
         var msgs = [{ role: "system", content: sys }].concat(past, turn);
-        var r, attempt = 0, droppedTools = false;
-        for (;;) {
-          try {
-            r = await callModel(msgs, useTools, opts.signal, function (t) { pending += t; emitReady(false); });
-            break;
-          } catch (e) {
-            if (e && e.name === "AbortError") throw e;
-            var st = e && e.status, d = String(e && e.detail || "").toLowerCase();
-            // the provider refuses the tool list: talk without tools for this model
-            if (useTools && (st === 404 || st === 400) && /tool|function/.test(d)) {
-              noTools[model] = true; useTools = false;
-              J.addLog("sys", J.t("logNoTools"));
-              continue;
-            }
-            // busy or rate limited: wait a little and try again
-            if ((st === 429 || st >= 500) && attempt < 2) {
-              attempt++;
-              await J.sleep(attempt * 2500);
-              if (opts.signal && opts.signal.aborted) { var ab = new Error("aborted"); ab.name = "AbortError"; throw ab; }
-              continue;
-            }
-            // still failing with tools on: maybe the tool list is what upsets it, so try once without
-            if (st >= 500 && useTools) {
-              useTools = false; droppedTools = true; attempt = 0;
-              continue;
-            }
-            throw e;
+        var r;
+        try {
+          r = await callModel(msgs, useTools, opts.signal, function (t) { pending += t; emitReady(false); });
+        } catch (e) {
+          var d = (e && e.detail || "").toLowerCase();
+          if (useTools && e && e.status && (e.status === 404 || e.status === 400) && /tool|function/.test(d)) {
+            noTools[model] = true;
+            J.addLog("sys", J.t("logNoTools"));
+            round--; continue;
           }
-        }
-        if (droppedTools) {
-          noTools[model] = true;
-          J.addLog("sys", J.t("logToolsDropped"));
+          throw e;
         }
         if (r.calls.length) {
           emitReady(true);

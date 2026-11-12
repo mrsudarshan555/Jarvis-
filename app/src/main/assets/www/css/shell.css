@@ -117,3 +117,4 @@ pre.res{font-size:12px;line-height:1.5;white-space:pre-wrap;color:#b8d4c4;backgr
 .prow .pinfo{min-width:140px;flex:1}.prow .pinfo b{font-weight:normal;color:var(--ink);word-break:break-word}
 .prow .pinfo small{display:block;color:var(--dim);font-size:11px;margin-top:2px}
 .prow .pbtns{display:flex;gap:6px;flex-wrap:wrap}.prow .btn{padding:6px 10px;font-size:12px}
+#micBtn.convo{box-shadow:0 0 0 3px #3ddc84,0 0 18px #3ddc84}

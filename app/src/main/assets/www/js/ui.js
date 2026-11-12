@@ -107,7 +107,7 @@
       var label = k === "custom" ? t("customProvider") : P[k].label;
       return '<option value="' + k + '"' + (k === s.provider ? " selected" : "") + ">" + esc(label) + "</option>";
     }).join("");
-    var keyNote = a.key ? (a.builtinKey ? '<span class="ok">' + esc(t("keyBuiltin")) + '</span>' : '<span class="ok">' + esc(t("keySaved")) + '</span>') : '<span class="bad">' + esc(t("keyMissing")) + '</span>';
+    var keyNote = a.key ? (a.builtinKey ? '<span class="ok">' + esc(t("keyBuiltin")) + '</span>' : '<span class="ok">' + esc(t("keySaved")) + ' …' + esc(a.key.slice(-4)) + '</span>') : '<span class="bad">' + esc(t("keyMissing")) + '</span>';
     body.innerHTML =
       '<div class="row"><label>' + esc(t("provider")) + '</label><div class="grow"><select id="bProv">' + opts + '</select></div></div>' +
       '<div class="row"><label>' + esc(t("baseUrl")) + '</label><div class="grow"><input id="bBase" type="text" value="' + esc(a.base) + '" autocapitalize="off" autocorrect="off" spellcheck="false"></div></div>' +
@@ -121,7 +121,17 @@
     $("bProv").addEventListener("change", function () { J.settings.save({ provider: $("bProv").value }); tabBrain(body); });
     function save() {
       var patch = { base: $("bBase").value.trim(), model: $("bModel").value.trim() };
-      var k = $("bKey").value.trim();
+      var k = J.settings.cleanKey($("bKey").value);
+      // a Google key (AIza...) pasted into another provider: put it where it works
+      if (k && /^AIza/.test(k) && J.settings.get().provider !== "gemini") {
+        var pv = Object.assign({}, J.settings.get().providers);
+        var P2 = J.settings.PRESETS.gemini;
+        pv.gemini = Object.assign({}, pv.gemini || {}, { key: k, base: P2.base, model: P2.model });
+        J.settings.save({ provider: "gemini", providers: pv, gemKey: k });
+        $("bKey").value = "";
+        UI.toast(t("gemKeyDetected"));
+        return;
+      }
       if (k) patch.key = k;
       J.settings.saveProvider(patch);
       J.settings.save({ temperature: parseFloat($("bTemp").value) || 0.7 });
@@ -178,15 +188,17 @@
         return '<option value="' + v[0] + '"' + (v[0] === s.gemVoice ? " selected" : "") + ">" + esc(v[0] + " — " + v[1]) + "</option>";
       }).join("") + "</optgroup>";
     }
-    var keyNote = s.gemKey ? '<span class="ok">' + esc(t("keySaved")) + '</span>'
+    var keyNote = s.gemKey ? '<span class="ok">' + esc(t("keySaved")) + ' …' + esc(J.settings.gemKey().slice(-4)) + '</span>'
       : (J.settings.gemKey() ? '<span class="ok">' + esc(t("gemKeyFromBrain")) + '</span>' : '<span class="bad">' + esc(t("keyMissing")) + '</span>');
     body.innerHTML =
+      '<div class="row"><label>' + esc(t("engine")) + '</label><div class="grow">' + sel("vEng", s.voiceEngine, [["gemini", t("engineGemini")], ["android", t("engineAndroid")]]) + '</div></div>' +
       '<div class="row"><label>' + esc(t("gemVoice")) + '</label><div class="grow"><select id="vGem">' + group(t("male"), V.male) + group(t("female"), V.female) + '</select></div></div>' +
       '<div class="row"><label>' + esc(t("gemKey")) + '</label><div class="grow"><input id="vKey" type="password" placeholder="' + esc(t("gemKeyPh")) + '" autocomplete="off"></div></div>' +
       '<div class="hint">' + keyNote + '. ' + esc(t("gemHint")) + '</div>' +
       '<div class="row"><label>' + esc(t("gemModel")) + '</label><div class="grow"><input id="vGemModel" type="text" value="' + esc(s.gemModel) + '" autocapitalize="off" autocorrect="off" spellcheck="false"></div></div>' +
       '<div class="row"><label>' + esc(t("sttLang")) + '</label><div class="grow">' + sel("vStt", s.sttLang, [["hi-IN", "हिन्दी (hi-IN)"], ["en-IN", "English India (en-IN)"], ["en-US", "English US (en-US)"], ["en-GB", "English UK (en-GB)"]]) + '</div></div>' +
       '<div class="row"><label>' + esc(t("enVoice")) + '</label><div class="grow">' + sel("vEn", s.ttsEn, [["en-GB", "British (en-GB)"], ["en-IN", "Indian (en-IN)"], ["en-US", "American (en-US)"]]) + '</div></div>' +
+      '<label class="switch"><input type="checkbox" id="vFb"' + (s.voiceFallback ? " checked" : "") + '> ' + esc(t("voiceFallback")) + '</label>' +
       '<label class="switch"><input type="checkbox" id="vSpeak"' + (s.speak ? " checked" : "") + '> ' + esc(t("speak")) + '</label>' +
       '<label class="switch"><input type="checkbox" id="vWel"' + (s.welcome ? " checked" : "") + '> ' + esc(t("welcomeSwitch")) + '</label>' +
       '<label class="switch"><input type="checkbox" id="vLite"' + (s.lite ? " checked" : "") + '> ' + esc(t("lite")) + '</label>' +
@@ -195,22 +207,24 @@
       '<div class="hint">' + esc(t("androidLink")) + ' ' + (J.native() ? '<span class="ok">' + esc(t("yes")) + '</span>' : '<span class="bad">' + esc(t("noBrowser")) + '</span>') +
       '. ' + esc(t("voiceHint")) + '</div>';
     function save() {
-      var patch = { voiceEngine: "gemini", gemVoice: $("vGem").value, gemModel: $("vGemModel").value.trim() || "gemini-3.8-flash-tts",
-        sttLang: $("vStt").value, ttsEn: $("vEn").value, speak: $("vSpeak").checked, welcome: $("vWel").checked, lite: $("vLite").checked };
-      var k = $("vKey").value.trim();
+      var patch = { voiceEngine: $("vEng").value, gemVoice: $("vGem").value, gemModel: $("vGemModel").value.trim() || "gemini-3.8-flash-tts",
+        sttLang: $("vStt").value, ttsEn: $("vEn").value, speak: $("vSpeak").checked, voiceFallback: $("vFb").checked, welcome: $("vWel").checked, lite: $("vLite").checked };
+      var k = J.settings.cleanKey($("vKey").value);
       if (k) { patch.gemKey = k; $("vKey").value = ""; }
       J.settings.save(patch);
       $("stage").classList.toggle("lite", $("vLite").checked);
       return !!k;
     }
-    ["vGem", "vGemModel", "vStt", "vEn", "vSpeak", "vWel", "vLite"].forEach(function (id) { $(id).addEventListener("change", save); });
+    ["vEng", "vGem", "vGemModel", "vStt", "vEn", "vSpeak", "vFb", "vWel", "vLite"].forEach(function (id) { $(id).addEventListener("change", save); });
     $("vKey").addEventListener("change", function () { if (save()) { UI.toast(t("saved")); tabVoice(body); } });
     $("vTest").addEventListener("click", async function () {
       var gotKey = save();
       var r = $("vRes");
-      r.hidden = false; r.textContent = t("testing");
-      try { await J.speech.gemTest(); r.textContent = t("gemTestOk"); if (gotKey) tabVoice(body); }
-      catch (e) { r.textContent = "✗ " + (e.message || e); }
+      if (J.settings.get().voiceEngine === "gemini") {
+        r.hidden = false; r.textContent = t("testing");
+        try { await J.speech.gemTest(); r.textContent = t("gemTestOk"); if (gotKey) tabVoice(body); }
+        catch (e) { r.textContent = "✗ " + (e.message || e); }
+      } else { r.hidden = true; J.speech.speak(t("testLine")); }
     });
   }
 

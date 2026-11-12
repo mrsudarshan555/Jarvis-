@@ -92,33 +92,11 @@
     count: function () { return order.length; },
   };
 
-  // Providers (Gemini above all) reject tool schemas with an object that has no properties, an array without items,
-  // or a function with an empty parameter list. Returns clean copies that every OpenAI-compatible API accepts.
-  R.clean = function (list) {
-    return list.map(function (s) {
-      var f = s.function, out = { type: "function", function: { name: f.name, description: f.description } }, p = f.parameters;
-      if (p && p.properties && Object.keys(p.properties).length) {
-        var props = {};
-        Object.keys(p.properties).forEach(function (k) {
-          var v = p.properties[k], c = {};
-          for (var x in v) c[x] = v[x];
-          if (c.type === "array" && !c.items) c.items = { type: "string" };
-          if (c.type === "object" && !c.properties) c.type = "string";
-          props[k] = c;
-        });
-        var np = { type: "object", properties: props };
-        if (p.required && p.required.length) np.required = p.required;
-        out.function.parameters = np;
-      }
-      return out;
-    });
-  };
-
   // the two meta tools every request carries
   R.META = [
     { type: "function", function: { name: "find_tool", description: "Look up an extra tool from the catalog in your instructions (or search by topic) and get its exact parameters.",
       parameters: { type: "object", properties: { query: { type: "string", description: "Tool name or topic" } }, required: ["query"] } } },
     { type: "function", function: { name: "run_tool", description: "Run an extra tool after find_tool showed its parameters.",
-      parameters: { type: "object", properties: { name: { type: "string", description: "Tool name" }, args_json: { type: "string", description: "The arguments as a JSON object text, e.g. {\"query\":\"battery\"}; {} when there are none" } }, required: ["name"] } } },
+      parameters: { type: "object", properties: { name: { type: "string", description: "Tool name" }, args: { type: "object", description: "Arguments object" } }, required: ["name"] } } },
   ];
 })();

@@ -8,7 +8,7 @@
     openrouter: { label: "OpenRouter", base: "https://openrouter.ai/api/v1", model: "openai/gpt-4o-mini" },
     groq:       { label: "Groq", base: "https://api.groq.com/openai/v1", model: "llama-3.3-70b-versatile" },
     openai:     { label: "OpenAI", base: "https://api.openai.com/v1", model: "gpt-4o-mini" },
-    gemini:     { label: "Google Gemini", base: "https://generativelanguage.googleapis.com/v1beta/openai", model: "gemini-2.0-flash" },
+    gemini:     { label: "Google Gemini", base: "https://generativelanguage.googleapis.com/v1beta/openai", model: "gemini-3.8-flash" },
     custom:     { label: "Custom", base: "", model: "" },
   };
 
@@ -35,6 +35,7 @@
     countryCode: "91",        // added to local numbers when opening WhatsApp chats
     tgToken: "",              // Telegram bot token, for telegram_send_message
     tgChat: "",               // Telegram chat id
+    voiceFallback: false,     // when Gemini voice fails: stay quiet and show the error (true = phone voice)
     speak: true,
     welcome: true,
     lite: false,
@@ -53,7 +54,14 @@
     return provider === "openrouter" ? (L.openrouterKey || "") : "";
   }
 
+  // keys pasted from a phone often carry spaces, line breaks, quotes or "Bearer "
+  function cleanKey(k) {
+    return String(k || "").replace(/^\s*bearer\s+/i, "").replace(/[\s"'`]+/g, "");
+  }
+  var OLD_MODELS = { "gemini-2.0-flash": 1, "gemini-2.0-flash-001": 1, "gemini-1.5-flash": 1, "gemini-2.5-flash-preview-tts": 1 };
+
   J.settings = {
+    cleanKey: cleanKey,
     PRESETS: PRESETS,
     get: function () { if (!cur) load(); return cur; },
     save: function (patch) {
@@ -65,7 +73,7 @@
     // key for Gemini voice: its own key, else the one saved for the Gemini brain provider
     gemKey: function () {
       var s = J.settings.get();
-      return s.gemKey || (s.providers.gemini && s.providers.gemini.key) || "";
+      return cleanKey(s.gemKey || (s.providers.gemini && s.providers.gemini.key) || "");
     },
     // the provider config actually used for requests
     active: function () {
@@ -73,12 +81,17 @@
       var p = s.provider;
       var pr = PRESETS[p] || PRESETS.custom;
       var u = s.providers[p] || {};
+      var key = cleanKey(u.key) || builtinKey(p);
+      // the Gemini brain can use the voice key and the other way round
+      if (!key && p === "gemini") key = cleanKey(s.gemKey);
+      var model = u.model || pr.model || "";
+      if (p === "gemini" && OLD_MODELS[model]) model = pr.model;   // retired model saved earlier
       return {
         provider: p,
         base: (u.base || pr.base || "").replace(/\/+$/, ""),
-        key: u.key || builtinKey(p),
-        model: u.model || pr.model || "",
-        builtinKey: !u.key && !!builtinKey(p),
+        key: key,
+        model: model,
+        builtinKey: !cleanKey(u.key) && !!builtinKey(p),
       };
     },
     saveProvider: function (patch) {

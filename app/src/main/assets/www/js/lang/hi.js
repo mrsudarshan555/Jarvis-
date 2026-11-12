@@ -31,7 +31,7 @@ J.i18n.add("hi", "हिन्दी (Hindi)", {
 
   // brain errors
   errKey: "API key सही नहीं है। Settings में जाकर key देख लो।",
-  errCredit: "इस प्रोवाइडर का क्रेडिट ख़त्म हो गया है। क्रेडिट डालो, या Settings → Brain में कोई दूसरा प्रोवाइडर/की चुनो।",
+  errCredit: "OpenRouter में credit ख़त्म है। Credit डालना पड़ेगा।",
   errRate: "बहुत ज़्यादा requests हो गईं। थोड़ी देर बाद फिर बोलना।",
   errModel404: "यह मॉडल नहीं मिला। Settings में दूसरा मॉडल चुनो।",
   errServer: "सर्वर में दिक्कत है। थोड़ी देर बाद फिर कोशिश करो।",
@@ -85,13 +85,20 @@ J.i18n.add("hi", "हिन्दी (Hindi)", {
   testVoice: "आवाज़ टेस्ट",
   testLine: "सब कुछ चालू है, सर।",
   gemTestOk: "✓ Gemini आवाज़ चल रही है",
-  gemHint: "Jarvis सिर्फ़ Gemini आवाज़ में बोलता है (फ़ोन की अपनी आवाज़ हमेशा के लिए बंद है)। इसके लिए Google AI Studio की API key चाहिए (aistudio.google.com/apikey); अगर Brain प्रोवाइडर Google Gemini है तो वही key अपने आप चलती है। आवाज़ वाले मॉडल का फ़्री कोटा बहुत छोटा है (रोज़ लगभग 10 जवाब), इसलिए हर जवाब सिर्फ़ एक रिक्वेस्ट में जाता है। कोटा ख़त्म होने पर Jarvis रीसेट तक सिर्फ़ टेक्स्ट में जवाब देता है; नीचे दूसरा आवाज़-मॉडल लिखोगे तो उसका अपना कोटा होगा।",
+  gemHint: "Gemini आवाज़ के लिए Google AI Studio की API key चाहिए (aistudio.google.com/apikey)। अगर Brain में provider Google Gemini है तो वही key अपने-आप चलेगी। Gemini न मिले तो Jarvis फोन की अपनी आवाज़ पर आ जाता है।",
   androidLink: "Android से जुड़ाव:",
   yes: "हाँ",
   noBrowser: "नहीं (browser मोड)",
   voiceHint: "फोन की अपनी आवाज़ में हिन्दी के लिए Google की Speech Services और Text-to-speech में Hindi डाउनलोड होना चाहिए।",
   gemNoKey: "Gemini आवाज़ के लिए पहले API key डालो।",
-  gemFail: "Gemini आवाज़ नहीं चली ({msg})। थोड़ी देर जवाब सिर्फ़ टेक्स्ट में आएँगे।",
+  gemFail: "Gemini आवाज़ नहीं चली ({msg})। अभी फोन की आवाज़ से बोल रहा हूँ।",
+  voiceFallback: "Gemini फेल होने पर फोन की आवाज़ इस्तेमाल करो",
+  gemFailQuiet: "Gemini आवाज़ नहीं चली ({msg})।",
+  gemKeyDetected: "यह Google Gemini की key है, इसलिए provider Google Gemini कर दिया और आवाज़ के लिए भी यही key लगा दी।",
+  convoOn: "बातचीत चालू है। रोकने के लिए माइक दबाओ।",
+  convoOff: "बातचीत बंद।",
+  convoIdle: "काफ़ी देर कुछ सुनाई नहीं दिया, इसलिए सुनना बंद किया।",
+
   // language tab
   langLabel: "ऐप की भाषा",
   langHint: "पूरा ऐप आपकी चुनी हुई भाषा में बदल जाता है। शुरू में English रहती है। बोलने (mic) की भाषा अलग है, वह \"आवाज़\" tab में है।",
@@ -203,7 +210,4 @@ J.i18n.add("hi", "हिन्दी (Hindi)", {
   tlCountry: "कंट्री कोड",
   tlTgToken: "टेलीग्राम बॉट टोकन",
   tlTgChat: "टेलीग्राम चैट ID",
-  gemQuota: "Gemini आवाज़ का कोटा ख़त्म हो गया। लगभग {time} तक जवाब सिर्फ़ टेक्स्ट में आएँगे (या दूसरा आवाज़-मॉडल / पेड key इस्तेमाल करो)।",
-  voiceOff: "आवाज़ बंद है: Settings → Voice में Gemini API key डालो। जवाब टेक्स्ट में दिखेंगे।",
-  logToolsDropped: "टूल चालू होने पर प्रोवाइडर फेल हुआ, इसलिए यह मॉडल अब बिना टूल के जवाब देगा (फ़ोन, बिल्डर, स्क्रीन कंट्रोल नहीं) जब तक ऐप दोबारा न खुले। इनके लिए दूसरा मॉडल आज़माओ।",
 });

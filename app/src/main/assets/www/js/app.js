@@ -2,7 +2,7 @@
 (function () {
   "use strict";
   var J = window.J;
-  var busy = false, listening = false, abort = null;
+  var busy = false, listening = false, abort = null, convo = false;
 
   function refresh() {
     var st = listening ? "listening"
@@ -59,10 +59,9 @@
           onSentence: function (s) {
             shown += (shown ? " " : "") + s;
             J.ui.caption(shown, 0);
-            if (J.settings.get().speak) { J.speech.speak(s, { hold: true }); spoke = true; }
+            if (J.settings.get().speak) { J.speech.speak(s); spoke = true; }
           },
         });
-        J.speech.flush();    // the whole reply goes to the voice as one request
         J.addLog("jarvis", reply);
         J.ui.caption(shown || reply, 7000);
         await J.phone.flush();   // calls / app launches start only after Jarvis has finished speaking
@@ -71,29 +70,72 @@
         else {
           var msg = errText(e);
           J.addLog("sys", msg + (e && e.detail ? "  [" + e.detail + "]" : ""));
-          J.ui.caption(msg, 8000);      // errors are shown, never spoken (every spoken line costs voice quota)
-          J.speech.flush();
+          J.ui.caption(msg, 8000);
+          if (J.settings.get().speak) J.speech.speak(msg);
         }
       } finally {
         busy = false; abort = null; refresh();
       }
     },
-    // mic button
-    tapMic: async function () {
-      if (listening) { J.speech.cancelListen(); return; }
-      var wasActive = busy || J.speech.speaking();
-      if (wasActive) App.interrupt();
+    // mic button: starts a conversation (listen -> answer -> listen again) and stops it on the next tap
+    tapMic: function () {
+      J.speech.unlock();
+      if (convo) {
+        if (listening || !(busy || J.speech.speaking())) { App.stopConvo(); return; }
+        App.interrupt();            // tap while Jarvis talks: cut in, then keep listening
+        return;
+      }
+      if (busy || J.speech.speaking()) App.interrupt();
+      convo = true; setConvoUi(true);
+      J.ui.toast(J.t("convoOn"));
+      runConvo();
+    },
+    stopConvo: function () {
+      var was = convo;
+      convo = false; setConvoUi(false);
+      if (listening) J.speech.cancelListen();
+      if (was) J.ui.toast(J.t("convoOff"));
+    },
+  };
+  function setConvoUi(on) {
+    var b = document.getElementById("micBtn");
+    if (b) b.classList.toggle("convo", !!on);
+  }
+  function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+  async function waitQuiet() {
+    var t0 = Date.now();
+    while (convo && (busy || J.speech.speaking()) && Date.now() - t0 < 90000) await sleep(150);
+    if (convo) await sleep(450);    // let the speaker die down so Jarvis does not hear himself
+  }
+  async function runConvo() {
+    var empty = 0, errs = 0;
+    while (convo) {
+      await waitQuiet();
+      if (!convo) break;
       try {
         J.ui.caption(J.t("listening"), 0);
         var text = await J.speech.listen();
-        if (!text) { J.ui.caption(J.t("heardNothing"), 2500); return; }
+        if (!convo) break;
+        if (!text) {
+          if (++empty >= 4) { J.ui.caption(J.t("convoIdle"), 4000); break; }
+          J.ui.caption(J.t("heardNothing"), 1200);
+          await sleep(250);
+          continue;
+        }
+        empty = 0; errs = 0;
         await App.handleText(text);
       } catch (e) {
+        var code = e && e.code;
+        if (code === "busy") { await sleep(700); continue; }
         var msg = errText(e);
         J.addLog("sys", msg); J.ui.caption(msg, 8000);
+        if (code === "permission" || code === "unsupported" || code === "network" || ++errs >= 3) break;
+        await sleep(800);
       }
-    },
-  };
+    }
+    convo = false; setConvoUi(false);
+    if (listening) J.speech.cancelListen();
+  }
   J.on("partial", function (t) { if (listening) J.ui.caption(t || J.t("listening"), 0); });
   J.on("phone", function (txt) { J.ui.toast(String(txt).replace(/^(OK|ERROR): /, "")); });
   J.on("note", function (kind, path) { J.ui.toast(J.t("toastMemory", { path: path })); });

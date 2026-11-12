@@ -146,14 +146,10 @@
   }
   function httpError(status, body, retryAfter) {
     var msg = "";
-    try {
-      var j = JSON.parse(body);
-      if (Array.isArray(j)) j = j[0] || {};
-      msg = (j.error && (j.error.message || (typeof j.error === "string" ? j.error : ""))) || j.message || "";
-    } catch (e) { msg = String(body).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().slice(0, 200); }
+    try { var j = JSON.parse(body); msg = (j.error && (j.error.message || j.error)) || ""; } catch (e) { msg = String(body).slice(0, 160); }
     var h = status === 401 || status === 403 ? J.t("errKey") : status === 402 ? J.t("errCredit") : status === 429 ? J.t("errRate")
       : status === 404 ? J.t("errModel404") : status >= 500 ? J.t("errServer") : J.t("errNoReply");
-    var e = new Error(h); e.status = status; e.detail = ("HTTP " + status + (msg ? " · " + msg : "")).slice(0, 400); e.friendly = true; e.retryAfter = retryAfter || 0;
+    var e = new Error(h); e.status = status; e.detail = String(msg); e.friendly = true; e.retryAfter = retryAfter || 0;
     return e;
   }
 
@@ -197,7 +193,7 @@
   }
 
   async function coderStream(cfg, msgs, signal) {
-    var body = { model: cfg.model, messages: msgs, stream: true, temperature: 0.3, tools: J.reg ? J.reg.clean(CODER_TOOLS) : CODER_TOOLS, tool_choice: "auto" };
+    var body = { model: cfg.model, messages: msgs, stream: true, temperature: 0.3, tools: CODER_TOOLS, tool_choice: "auto" };
     var headers = { "Content-Type": "application/json", "Authorization": "Bearer " + cfg.key };
     if (cfg.provider === "openrouter") { headers["HTTP-Referer"] = "https://github.com/mrsudarshan555/Jarvis-"; headers["X-Title"] = "Jarvis"; }
     var res;

@@ -31,7 +31,7 @@ J.i18n.add("en", "English", {
 
   // brain errors
   errKey: "The API key looks wrong. Check it in Settings.",
-  errCredit: "Out of credit with this provider. Add credit, or pick another provider or key in Settings → Brain.",
+  errCredit: "Out of credit on OpenRouter. You'll need to add some.",
   errRate: "Too many requests. Try again in a moment.",
   errModel404: "That model wasn't found. Pick another one in Settings.",
   errServer: "The server is having trouble. Try again shortly.",
@@ -85,13 +85,20 @@ J.i18n.add("en", "English", {
   testVoice: "Test voice",
   testLine: "All systems online, sir.",
   gemTestOk: "✓ Gemini voice works",
-  gemHint: "Jarvis speaks only with the Gemini voice (the phone's own voice is switched off for good). It needs a Google AI Studio API key (aistudio.google.com/apikey); if your Brain provider is Google Gemini the same key is used automatically. The free tier of the voice models is tiny (about 10 replies a day), so each reply is sent as ONE request. When the quota is used up Jarvis stays text-only until it resets; a different voice model name below has its own quota.",
+  gemHint: "Gemini voices need a Google AI Studio API key (aistudio.google.com/apikey). If your Brain provider is Google Gemini, the same key is used automatically. If Gemini can't be reached, Jarvis falls back to the phone's own voice.",
   androidLink: "Connected to Android:",
   yes: "yes",
   noBrowser: "no (browser mode)",
   voiceHint: "For Hindi with the phone's built-in voice, install Hindi in Google Speech Services and Text-to-speech.",
   gemNoKey: "Gemini voice needs an API key first.",
-  gemFail: "Gemini voice failed ({msg}). Replies stay text-only for a moment.",
+  gemFail: "Gemini voice failed ({msg}). Using the phone's voice for now.",
+  voiceFallback: "Use the phone's voice when Gemini fails",
+  gemFailQuiet: "Gemini voice failed ({msg}).",
+  gemKeyDetected: "That is a Google Gemini key, so the provider was switched to Google Gemini and the key was also set for the voice.",
+  convoOn: "Conversation on. Tap the mic to stop.",
+  convoOff: "Conversation stopped.",
+  convoIdle: "Nothing heard for a while, so I stopped listening.",
+
   // language tab
   langLabel: "App language",
   langHint: "The whole app switches to the language you pick. English is the default. The mic language is separate, under the Voice tab.",
@@ -203,7 +210,4 @@ J.i18n.add("en", "English", {
   tlCountry: "COUNTRY CODE",
   tlTgToken: "TELEGRAM BOT TOKEN",
   tlTgChat: "TELEGRAM CHAT ID",
-  gemQuota: "The Gemini voice quota is used up. Replies are text-only until about {time} (or until you use another voice model or a paid key).",
-  voiceOff: "No voice: add a Gemini API key under Settings → Voice. Replies are shown as text.",
-  logToolsDropped: "The provider failed while tools were on, so this model now answers without tools (no phone, builder or screen control) until you restart. Try another model for those.",
 });
