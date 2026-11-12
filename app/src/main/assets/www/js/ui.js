@@ -181,7 +181,6 @@
     var keyNote = s.gemKey ? '<span class="ok">' + esc(t("keySaved")) + '</span>'
       : (J.settings.gemKey() ? '<span class="ok">' + esc(t("gemKeyFromBrain")) + '</span>' : '<span class="bad">' + esc(t("keyMissing")) + '</span>');
     body.innerHTML =
-      '<div class="row"><label>' + esc(t("engine")) + '</label><div class="grow">' + sel("vEng", s.voiceEngine, [["gemini", t("engineGemini")], ["android", t("engineAndroid")]]) + '</div></div>' +
       '<div class="row"><label>' + esc(t("gemVoice")) + '</label><div class="grow"><select id="vGem">' + group(t("male"), V.male) + group(t("female"), V.female) + '</select></div></div>' +
       '<div class="row"><label>' + esc(t("gemKey")) + '</label><div class="grow"><input id="vKey" type="password" placeholder="' + esc(t("gemKeyPh")) + '" autocomplete="off"></div></div>' +
       '<div class="hint">' + keyNote + '. ' + esc(t("gemHint")) + '</div>' +
@@ -196,7 +195,7 @@
       '<div class="hint">' + esc(t("androidLink")) + ' ' + (J.native() ? '<span class="ok">' + esc(t("yes")) + '</span>' : '<span class="bad">' + esc(t("noBrowser")) + '</span>') +
       '. ' + esc(t("voiceHint")) + '</div>';
     function save() {
-      var patch = { voiceEngine: $("vEng").value, gemVoice: $("vGem").value, gemModel: $("vGemModel").value.trim() || "gemini-3.8-flash-tts",
+      var patch = { voiceEngine: "gemini", gemVoice: $("vGem").value, gemModel: $("vGemModel").value.trim() || "gemini-3.8-flash-tts",
         sttLang: $("vStt").value, ttsEn: $("vEn").value, speak: $("vSpeak").checked, welcome: $("vWel").checked, lite: $("vLite").checked };
       var k = $("vKey").value.trim();
       if (k) { patch.gemKey = k; $("vKey").value = ""; }
@@ -204,16 +203,14 @@
       $("stage").classList.toggle("lite", $("vLite").checked);
       return !!k;
     }
-    ["vEng", "vGem", "vGemModel", "vStt", "vEn", "vSpeak", "vWel", "vLite"].forEach(function (id) { $(id).addEventListener("change", save); });
+    ["vGem", "vGemModel", "vStt", "vEn", "vSpeak", "vWel", "vLite"].forEach(function (id) { $(id).addEventListener("change", save); });
     $("vKey").addEventListener("change", function () { if (save()) { UI.toast(t("saved")); tabVoice(body); } });
     $("vTest").addEventListener("click", async function () {
       var gotKey = save();
       var r = $("vRes");
-      if (J.settings.get().voiceEngine === "gemini") {
-        r.hidden = false; r.textContent = t("testing");
-        try { await J.speech.gemTest(); r.textContent = t("gemTestOk"); if (gotKey) tabVoice(body); }
-        catch (e) { r.textContent = "✗ " + (e.message || e); }
-      } else { r.hidden = true; J.speech.speak(t("testLine")); }
+      r.hidden = false; r.textContent = t("testing");
+      try { await J.speech.gemTest(); r.textContent = t("gemTestOk"); if (gotKey) tabVoice(body); }
+      catch (e) { r.textContent = "✗ " + (e.message || e); }
     });
   }
 

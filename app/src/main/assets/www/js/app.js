@@ -59,9 +59,10 @@
           onSentence: function (s) {
             shown += (shown ? " " : "") + s;
             J.ui.caption(shown, 0);
-            if (J.settings.get().speak) { J.speech.speak(s); spoke = true; }
+            if (J.settings.get().speak) { J.speech.speak(s, { hold: true }); spoke = true; }
           },
         });
+        J.speech.flush();    // the whole reply goes to the voice as one request
         J.addLog("jarvis", reply);
         J.ui.caption(shown || reply, 7000);
         await J.phone.flush();   // calls / app launches start only after Jarvis has finished speaking
@@ -70,8 +71,8 @@
         else {
           var msg = errText(e);
           J.addLog("sys", msg + (e && e.detail ? "  [" + e.detail + "]" : ""));
-          J.ui.caption(msg, 8000);
-          if (J.settings.get().speak) J.speech.speak(msg);
+          J.ui.caption(msg, 8000);      // errors are shown, never spoken (every spoken line costs voice quota)
+          J.speech.flush();
         }
       } finally {
         busy = false; abort = null; refresh();

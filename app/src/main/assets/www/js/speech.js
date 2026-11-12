@@ -38,7 +38,7 @@
   /* ------------------------------ Gemini voice ------------------------------ */
   var G = { ctx: null, chain: Promise.resolve(), gen: 0, ctl: new AbortController(), src: null, apiIdx: 0, coolUntil: 0 };
 
-  function gemWanted() { return J.settings.get().voiceEngine === "gemini" && !!J.settings.gemKey(); }
+  function gemWanted() { return !!J.settings.gemKey(); }   // the phone / browser voice is gone: Gemini or silence
   function curVoice() { return J.settings.get().gemVoice || "Charon"; }
   function audioCtx() {
     if (!G.ctx) G.ctx = new (window.AudioContext || window.webkitAudioContext)();
@@ -121,9 +121,10 @@
     return toBuffer(b64, mime);
   }
   async function fetchAudio(text, voice, signal) {
-    var list = attempts(), lastErr;
+    var list = attempts(), lastErr, limited = {};
     for (var k = 0; k < list.length; k++) {
       var i = (G.apiIdx + k) % list.length;
+      if (limited[list[i].model]) continue;       // that model's quota is gone: another request shape will not help
       try {
         var b = await callGemini(list[i], text, voice, signal);
         G.apiIdx = i;
@@ -131,8 +132,10 @@
       } catch (e) {
         if (e && e.name === "AbortError") throw e;
         lastErr = e;
-        // a bad key, a quota limit: another request shape will not fix those
-        if (e && (e.status === 401 || e.status === 403 || e.status === 429 || /api key/i.test(e.message))) throw e;
+        // a quota limit belongs to one voice model: the other voice model has its own quota, so try that one
+        if (e && e.status === 429) { limited[list[i].model] = true; continue; }
+        // a bad key: nothing else will fix that
+        if (e && (e.status === 401 || e.status === 403 || /api key/i.test(e.message))) throw e;
       }
     }
     throw lastErr;
@@ -146,14 +149,38 @@
       s.start();
     });
   }
-  function gemFailed(e) {
-    G.coolUntil = Date.now() + 45000;       // use the phone voice for a while instead of failing every sentence
-    var msg = J.t("gemFail", { msg: (e && e.message) || e });
-    J.addLog("sys", msg);
-    if (J.ui && J.ui.toast) J.ui.toast(msg);
+  // "Please retry in 1h15m57s" -> milliseconds
+  function retryMs(msg) {
+    var m = /retry in\s*(?:(\d+)h)?\s*(?:(\d+)m)?\s*(?:([\d.]+)s)?/i.exec(String(msg || ""));
+    if (!m || (!m[1] && !m[2] && !m[3])) return 0;
+    return ((+m[1] || 0) * 3600 + (+m[2] || 0) * 60 + (+m[3] || 0)) * 1000;
   }
-  // sentences are fetched in parallel (so the next one is ready) but played strictly in order
-  function gemQueue(t, id, lang) {
+  function hhmm(ms) { var d = new Date(ms); return ("0" + d.getHours()).slice(-2) + ":" + ("0" + d.getMinutes()).slice(-2); }
+  function gemFailed(e) {
+    var msg = (e && e.message) || String(e);
+    var quota = !!(e && (e.status === 429 || /quota|rate limit|RESOURCE_EXHAUSTED/i.test(msg)));
+    var wait = retryMs(msg) || (quota ? 30 * 60000 : 20000);
+    var wasQuiet = Date.now() < G.coolUntil;
+    G.coolUntil = Date.now() + wait;
+    if (wasQuiet) return;                          // already told the user, do not repeat
+    var text = quota ? J.t("gemQuota", { time: hhmm(G.coolUntil) }) : J.t("gemFail", { msg: msg.slice(0, 160) });
+    J.addLog("sys", quota ? text + "  [" + msg.slice(0, 200) + "]" : text);
+    if (J.ui && J.ui.toast) J.ui.toast(text);
+  }
+  // one request per reply (the free voice quota is tiny): the sentences of a reply are joined, long ones cut at a sentence end
+  function splitText(t, max) {
+    var out = [];
+    while (t.length > max) {
+      var cut = Math.max(t.lastIndexOf(". ", max), t.lastIndexOf("? ", max), t.lastIndexOf("! ", max), t.lastIndexOf("। ", max));
+      if (cut < max * 0.4) cut = t.lastIndexOf(" ", max);
+      if (cut < 1) cut = max;
+      out.push(t.slice(0, cut + 1).trim());
+      t = t.slice(cut + 1).trim();
+    }
+    if (t) out.push(t);
+    return out;
+  }
+  function gemQueue(t, id) {
     var gen = G.gen, p = fetchAudio(t, curVoice(), G.ctl.signal);
     p.catch(function () {});
     G.chain = G.chain.then(async function () {
@@ -163,54 +190,51 @@
         if (gen !== G.gen) return;
         await playBuffer(buf);
       } catch (e) {
-        if (gen !== G.gen || (e && e.name === "AbortError")) return;
-        gemFailed(e);
-        await playNative(t, lang, id);
-        return;
+        if (gen !== G.gen || (e && e.name === "AbortError")) { return; }
+        gemFailed(e);                              // text stays on screen; no other voice takes over
       }
       if (gen === G.gen) { delete pending[id]; changed(); }
     }).catch(function () {});
   }
-
-  /* ------------------------------ phone / browser voice ------------------------------ */
-  // resolves when the sentence has been spoken
-  function playNative(t, lang, id) {
-    return new Promise(function (resolve) {
-      var n = J.native();
-      function fin() { delete pending[id]; delete nativeWait[id]; changed(); resolve(); }
-      if (n) { nativeWait[id] = fin; n.speak(t, lang, id); return; }
-      if ("speechSynthesis" in window) {
-        var u = new SpeechSynthesisUtterance(t); u.lang = lang;
-        u.onend = u.onerror = fin;
-        speechSynthesis.speak(u);
-        // some browsers never fire events; never leave the face stuck "speaking"
-        setTimeout(function () { if (pending[id]) fin(); }, 4000 + t.length * 120);
-      } else { setTimeout(fin, 400); }
-    });
+  var Q = { buf: "", id: null, timer: null };
+  function sendBuf() {
+    clearTimeout(Q.timer); Q.timer = null;
+    var t = Q.buf, id = Q.id; Q.buf = ""; Q.id = null;
+    if (!t || !id) return;
+    var parts = splitText(t, 700);
+    delete pending[id];
+    parts.forEach(function (p) { var pid = String(++seq); pending[pid] = true; gemQueue(p, pid); });
+    changed();
   }
 
   var S = J.speech = {
     GEMINI_VOICES: GEMINI_VOICES,
     clean: clean,
     speaking: function () { return countPending() > 0; },
-    speak: function (text) {
+    // opts.hold: more sentences of the same reply may follow, collect them (call flush() at the end of the reply)
+    speak: function (text, opts) {
       var t = clean(text);
       if (!t) return;
-      var id = String(++seq), lang = ttsLang(t);
-      pending[id] = true; changed();
-      if (!gemWanted()) { playNative(t, lang, id); return; }
-      if (Date.now() < G.coolUntil) { G.chain = G.chain.then(function () { return playNative(t, lang, id); }).catch(function () {}); return; }
-      gemQueue(t, id, lang);
+      if (!gemWanted()) {
+        if (!G.hinted) { G.hinted = true; J.addLog("sys", J.t("voiceOff")); if (J.ui && J.ui.toast) J.ui.toast(J.t("voiceOff")); }
+        return;
+      }
+      if (Date.now() < G.coolUntil) return;        // out of quota or failing: text only, no new request
+      Q.buf += (Q.buf ? " " : "") + t;
+      if (!Q.id) { Q.id = String(++seq); pending[Q.id] = true; changed(); }
+      clearTimeout(Q.timer);
+      if (!(opts && opts.hold) || Q.buf.length >= 450) { sendBuf(); return; }
+      Q.timer = setTimeout(sendBuf, 8000);         // safety net in case the reply never says it is finished
     },
+    flush: function () { sendBuf(); },
     stop: function () {
       G.gen++;
       try { G.ctl.abort(); } catch (e) {}
       G.ctl = new AbortController();
       if (G.src) { try { G.src.onended = null; G.src.stop(); } catch (e) {} G.src = null; }
       G.chain = Promise.resolve();
+      clearTimeout(Q.timer); Q.timer = null; Q.buf = ""; Q.id = null;
       nativeWait = {};
-      var n = J.native();
-      if (n) n.stopSpeaking(); else if ("speechSynthesis" in window) speechSynthesis.cancel();
       pending = {}; changed();
     },
     // Settings "Test voice": throws with a readable reason when Gemini does not work
