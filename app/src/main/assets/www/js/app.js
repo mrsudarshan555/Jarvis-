@@ -27,7 +27,7 @@
       var s = J.settings.get();
       J.ui.loadFace(s.face);
       var a = J.settings.active();
-      if (!a.key) J.ui.caption(J.t("noKey"), 8000);
+      if (!a.key && !J.settings.gemKey()) J.ui.caption(J.t("noKey"), 8000);
       else if (s.welcome && s.speak) {
         setTimeout(function () { App.sayDirect(J.t("welcome")); }, 1800);
       }
@@ -79,6 +79,7 @@
     },
     // mic button: starts a conversation (listen -> answer -> listen again) and stops it on the next tap
     tapMic: function () {
+      if (J.live && J.live.wanted()) { J.live.tap(); return; }     // Gemini Live: continuous native voice
       J.speech.unlock();
       if (convo) {
         if (listening || !(busy || J.speech.speaking())) { App.stopConvo(); return; }

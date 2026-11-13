@@ -22,7 +22,8 @@
     voiceEngine: "gemini",    // gemini | android
     gemVoice: "Charon",       // a male Gemini voice by default
     gemKey: "",
-    gemModel: "gemini-3.8-flash-tts",
+    gemModel: "gemini-3.8-flash-tts",   // old per-sentence TTS model (only used by the legacy engine)
+    liveModel: "gemini-3.8-live",        // Gemini Live model; the other Live model is the automatic fallback
     phone: true,              // let the model control the phone
     confirmSms: true,         // ask on screen before an SMS goes out
     builder: true,            // websites / apps / documents tools
@@ -73,7 +74,12 @@
     // key for Gemini voice: its own key, else the one saved for the Gemini brain provider
     gemKey: function () {
       var s = J.settings.get();
-      return cleanKey(s.gemKey || (s.providers.gemini && s.providers.gemini.key) || "");
+      var k = cleanKey(s.gemKey || (s.providers.gemini && s.providers.gemini.key) || "");
+      if (!k) Object.keys(s.providers || {}).forEach(function (p) {     // an AIza... key saved under any provider
+        var v = cleanKey((s.providers[p] || {}).key);
+        if (!k && /^AIza/.test(v)) k = v;
+      });
+      return k;
     },
     // the provider config actually used for requests
     active: function () {
@@ -100,7 +106,10 @@
       var u = Object.assign({}, s.providers[p] || {}, patch);
       var providers = Object.assign({}, s.providers);
       providers[p] = u;
-      J.settings.save({ providers: providers });
+      var extra = {};
+      var nk = patch.key != null ? cleanKey(patch.key) : "";
+      if (/^AIza/.test(nk)) extra.gemKey = nk;        // a Google key typed anywhere also becomes the voice key
+      J.settings.save(Object.assign({ providers: providers }, extra));
     },
   };
 })();

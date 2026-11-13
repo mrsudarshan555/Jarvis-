@@ -37,6 +37,10 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.webkit.WebViewAssetLoader
+import com.mrsudarshan.jarvis.live.LiveConfig
+import com.mrsudarshan.jarvis.live.LiveConst
+import com.mrsudarshan.jarvis.live.LiveService
+import com.mrsudarshan.jarvis.live.LiveSink
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -64,6 +68,19 @@ class MainActivity : Activity() {
 
     private var recognizer: SpeechRecognizer? = null
     private var pendingListenLang: String? = null
+
+    // Gemini Live voice (service owns the session; this sink forwards its events to the page)
+    private var pendingLiveCfg: LiveConfig? = null
+    private val liveSink = object : LiveSink {
+        override fun onState(state: String) = js("onLiveState(${q(state)})")
+        override fun onTranscript(role: String, text: String, final: Boolean) =
+            js("onLiveTranscript(${q(role)},${q(text)},$final)")
+        override fun onToolCall(id: String, name: String, argsJson: String) =
+            js("onLiveToolCall(${q(id)},${q(name)},${q(argsJson)})")
+        override fun onError(code: String, detail: String, fatal: Boolean) =
+            js("onLiveError(${q(code)},${q(detail)},$fatal)")
+        override fun onLevel(mic: Float, out: Float) = js("onLiveLevel($mic,$out)")
+    }
 
     // phone actions
     private val permCallbacks = HashMap<Int, () -> Unit>()
@@ -122,6 +139,7 @@ class MainActivity : Activity() {
         }
         WebView.setWebContentsDebuggingEnabled(true)
         web.addJavascriptInterface(Bridge(), "AndroidBridge")
+        LiveService.sink = liveSink
 
         initTts()
         initTorchWatcher()
@@ -281,6 +299,14 @@ class MainActivity : Activity() {
     ) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         permCallbacks.remove(requestCode)?.let { it(); return }
+        if (requestCode == REQ_LIVE) {
+            val cfg = pendingLiveCfg
+            pendingLiveCfg = null
+            if (cfg == null) return
+            // notifications may be denied: the session still runs, only the notification is hidden
+            if (hasMic()) LiveService.start(this, cfg) else js("onLiveError('MIC_PERMISSION','',true)")
+            return
+        }
         if (requestCode != REQ_MIC) return
         val granted = grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED
         val lang = pendingListenLang
@@ -925,6 +951,48 @@ class MainActivity : Activity() {
     // ------------------------------------------------------------------ the JavaScript bridge
 
     inner class Bridge {
+        // ---- Gemini Live voice. Events come back through window.__native.onLive* ----
+        /** cfg JSON: {key, models:[...], voice, prompt, tools:[...Gemini function declarations]} */
+        @JavascriptInterface
+        fun liveStart(cfgJson: String) {
+            runOnUiThread {
+                try {
+                    val o = JSONObject(cfgJson)
+                    val key = LiveConst.cleanKey(o.optString("key"))
+                    if (key.isEmpty()) { js("onLiveError('KEY_MISSING','',true)"); return@runOnUiThread }
+                    val models = ArrayList<String>()
+                    o.optJSONArray("models")?.let { for (i in 0 until it.length()) models.add(it.optString(i)) }
+                    val cfg = LiveConfig(key, models, o.optString("voice", "Charon").ifBlank { "Charon" },
+                        o.optString("prompt"), (o.optJSONArray("tools") ?: JSONArray()).toString())
+                    if (LiveService.isRunning()) LiveService.stop(this@MainActivity)
+                    if (hasMic()) { LiveService.start(this@MainActivity, cfg); return@runOnUiThread }
+                    pendingLiveCfg = cfg
+                    val need = ArrayList<String>()
+                    need.add(Manifest.permission.RECORD_AUDIO)
+                    if (Build.VERSION.SDK_INT >= 33) need.add("android.permission.POST_NOTIFICATIONS")
+                    requestPermissions(need.toTypedArray(), REQ_LIVE)
+                } catch (e: Exception) {
+                    js("onLiveError('CONNECT_FAILED',${q(e.message ?: "")},true)")
+                }
+            }
+        }
+
+        @JavascriptInterface
+        fun liveStop() { runOnUiThread { LiveService.stop(this@MainActivity) } }
+
+        @JavascriptInterface
+        fun liveInterrupt() { LiveService.interrupt() }
+
+        @JavascriptInterface
+        fun liveToolResult(id: String, name: String, resultJson: String) { LiveService.toolResult(id, name, resultJson) }
+
+        @JavascriptInterface
+        fun liveSendText(text: String) { LiveService.sendText(text) }
+
+        @JavascriptInterface
+        fun liveStatus(): String = JSONObject().put("running", LiveService.isRunning())
+            .put("state", LiveService.currentState()).toString()
+
         @JavascriptInterface
         fun speak(text: String, lang: String, id: String) {
             runOnUiThread { doSpeak(text, lang, id) }
@@ -1317,6 +1385,7 @@ class MainActivity : Activity() {
     // ------------------------------------------------------------------ lifecycle
 
     override fun onDestroy() {
+        if (LiveService.sink === liveSink) LiveService.sink = null
         try {
             torchCb?.let { (getSystemService(Context.CAMERA_SERVICE) as CameraManager).unregisterTorchCallback(it) }
         } catch (e: Exception) {
@@ -1332,5 +1401,6 @@ class MainActivity : Activity() {
     companion object {
         private const val REQ_MIC = 7
         private const val REQ_ZIP = 8
+        private const val REQ_LIVE = 9
     }
 }

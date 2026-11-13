@@ -11,8 +11,8 @@ android {
         applicationId = "com.mrsudarshan.jarvis"
         minSdk = 24
         targetSdk = 34
-        versionCode = 4
-        versionName = "1.3"
+        versionCode = 5
+        versionName = "1.4"
     }
 
     buildTypes {
@@ -32,4 +32,6 @@ android {
 dependencies {
     implementation("androidx.webkit:webkit:1.11.0")
     implementation("androidx.core:core:1.12.0")
+    // Gemini Live WebSocket (same library and version as Mayra)
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
 }

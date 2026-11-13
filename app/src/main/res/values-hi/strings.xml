@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="a11y_label">Jarvis स्क्रीन कंट्रोल</string>
+    <string name="a11y_desc">आपके कहने पर Jarvis स्क्रीन पर जो है उसे पढ़ सकता है और आपके लिए टैप, स्क्रॉल और टाइप कर सकता है। यह सिर्फ़ आपकी आवाज़ के आदेश पर काम करता है।</string>
+    <string name="live_channel">Jarvis की आवाज़ वाली बातचीत</string>
+    <string name="live_notif_title">Jarvis सुन रहा है</string>
+    <string name="live_notif_text">लाइव आवाज़ बातचीत चालू है</string>
+    <string name="live_notif_stop">रोकें</string>
+</resources>

@@ -1,5 +1,4 @@
-cat > .github/workflows/build.yml <<'EOF'
-name: Build APK and Release
+name: Build APK
 
 on:
   push:
@@ -7,7 +6,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   apk:
@@ -24,6 +23,9 @@ jobs:
         with:
           gradle-version: "8.7"
 
+      # The OpenRouter key lives in the repo secret KEY_. It is baked into the APK ONLY when
+      # this repository is private (an APK or artifact of a public repo is downloadable by
+      # anyone). In a public repo the key is skipped; type it once in the app instead.
       - name: Embed OpenRouter key (private repo only)
         env:
           OR_KEY: ${{ secrets.KEY_ }}
@@ -33,29 +35,14 @@ jobs:
             jq -nr --arg k "$OR_KEY" '"window.JARVIS_LOCAL = " + ({openrouterKey:$k}|tojson) + ";"' > app/src/main/assets/www/config.local.js
             echo "OpenRouter key embedded (private repo)."
           else
-            echo "OpenRouter key NOT embedded. Enter it in the app: Settings > Brain."
+            echo "OpenRouter key NOT embedded (repo is public, or secret KEY_ is empty). Enter it in the app: Settings > Brain."
           fi
 
       - name: Build debug APK
         run: gradle --no-daemon :app:assembleDebug
 
-      - name: Name the APK
-        run: cp app/build/outputs/apk/debug/app-debug.apk "Jarvis-build-${{ github.run_number }}.apk"
-
       - uses: actions/upload-artifact@v4
         with:
           name: Jarvis-apk
-          path: Jarvis-build-${{ github.run_number }}.apk
+          path: app/build/outputs/apk/debug/app-debug.apk
           retention-days: 30
-
-      - name: Publish release
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: build-${{ github.run_number }}
-          name: Jarvis build ${{ github.run_number }}
-          body: |
-            Automatic build from commit ${{ github.sha }}
-            ${{ github.event.head_commit.message }}
-          files: Jarvis-build-${{ github.run_number }}.apk
-          make_latest: true
-EOF

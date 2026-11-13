@@ -2,4 +2,8 @@
 <resources>
     <string name="a11y_label">Jarvis screen control</string>
     <string name="a11y_desc">Lets Jarvis read what is on the screen and tap, scroll and type for you when you ask it to. It only acts on your voice commands.</string>
+    <string name="live_channel">Jarvis voice conversation</string>
+    <string name="live_notif_title">Jarvis is listening</string>
+    <string name="live_notif_text">Live voice conversation is on</string>
+    <string name="live_notif_stop">Stop</string>
 </resources>

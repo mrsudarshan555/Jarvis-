@@ -166,6 +166,8 @@
   var B = J.brain = {
     takeSentence: takeSentence,
     TOOLS: TOOLS,
+    toolList: toolList,        // used by live.js to declare the same tools to Gemini Live
+    runTool: runTool,          // ... and to run them
     history: function () { return history; },
     clearHistory: function () { history = []; J.ls.set(HKEY, history); },
     // opts: {signal, onSentence(s)}; resolves with the final text

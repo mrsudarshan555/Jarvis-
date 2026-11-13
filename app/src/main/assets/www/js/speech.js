@@ -204,12 +204,14 @@
   var S = J.speech = {
     GEMINI_VOICES: GEMINI_VOICES,
     clean: clean,
-    speaking: function () { return countPending() > 0; },
+    speaking: function () { return countPending() > 0 || !!(J.live && J.live.speaking()); },
     // wake the audio engine from a tap, so later speech is allowed to play
     unlock: function () { try { audioCtx(); } catch (e) {} },
     // The first sentence goes out at once; the ones that follow within a moment are joined into a single
     // request, so a long answer costs a few Gemini calls instead of one per sentence (free quota is small).
     speak: function (text) {
+      // Gemini Live engine: Gemini talks by itself in real time; no per-sentence TTS and no phone voice
+      if (J.live && J.live.wanted()) return;
       var t = clean(text);
       if (!t) return;
       if (!gemWanted()) { S._speakNow(t); return; }
