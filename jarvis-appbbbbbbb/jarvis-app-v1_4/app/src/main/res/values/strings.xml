@@ -1,5 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="a11y_label">Jarvis screen control</string>
-    <string name="a11y_desc">Lets Jarvis read what is on the screen and tap, scroll and type for you when you ask it to. It only acts on your voice commands.</string>
-</resources>
