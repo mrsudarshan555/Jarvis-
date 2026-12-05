@@ -10,3 +10,7 @@ signing/*.jks
 __pycache__/
 *.pyc
 node_modules/
+
+# Keep Android web build assets in Git
+!app/src/main/assets/www/js/build/
+!app/src/main/assets/www/js/build/**
