@@ -1,0 +1,101 @@
+/* StonicX theme layer: loaded after shell.css. Cleaner home, round icon controls,
+   readable settings. Nothing here changes behaviour, only how things look. */
+:root{
+  --sans:-apple-system,"Segoe UI",Roboto,"Noto Sans","Noto Sans Devanagari",system-ui,sans-serif;
+  --card:#07140e; --card2:#0a1c13; --line:#1a3427; --line2:#2a5a42;
+  --txt:#e9f3ee; --txt2:#a9c0b3; --txt3:#7f9a8b;
+  --r:14px;
+}
+
+/* ---------- home: no transcript box, no blur behind it ---------- */
+#storyBox{display:none!important}
+#storyTap{width:min(60vw,320px);height:min(60vw,320px);max-height:none;background:transparent;border:0;box-shadow:none;
+  -webkit-tap-highlight-color:transparent}
+#storyTap:active{transform:translate(-50%,-50%)}
+#kbBtn,#toolsBtn,#termBtn,#gear,#handsBtn,#chatBtn,#appNav .navBtn{backdrop-filter:none;-webkit-backdrop-filter:none}
+
+/* ---------- corner controls: one family of round icons ---------- */
+#chatBtn,#handsBtn,#gear,#toolsBtn,#termBtn,#kbBtn,#appNav .navBtn{
+  width:42px;height:42px;border-radius:50%;border:1px solid var(--line2);background:rgba(4,14,9,.72);color:#b4cbbf;opacity:.85}
+#appNav{top:62px;left:12px;gap:10px}
+#appNav .navBtn{display:flex;align-items:center;justify-content:center;padding:0;font-size:0}
+#appNav .navBtn svg{width:22px;height:22px}
+#appNav .navBtn.on,#appNav .navBtn:active,#chatBtn:active,#gear:active,#toolsBtn:active,#termBtn:active,#kbBtn:active,#handsBtn:active{
+  opacity:1;color:var(--green);border-color:var(--green);box-shadow:0 0 14px rgba(61,220,132,.28)}
+#toolsBtn{bottom:112px}#termBtn{bottom:62px}
+
+/* ---------- settings: readable, calm, professional ---------- */
+#panel,#picker{background:#040d09;font-family:var(--sans)}
+#phead{padding:10px 12px;border-bottom:1px solid var(--line);background:#050f0a}
+#ptitle{font:700 13px var(--sans);letter-spacing:.22em;color:var(--green)}
+#tabs button{font:600 13px var(--sans);padding:8px 14px;color:var(--txt2);border-color:var(--line);background:var(--card)}
+#tabs button.on{color:var(--green);border-color:var(--line2);background:#0a2a1b}
+#pclose,#pkclose{width:40px;height:40px;border-radius:50%;border-color:var(--line2);font-size:16px}
+#pbody{padding:16px 16px 40px;font:15px/1.6 var(--sans);color:var(--txt);max-width:760px;margin:0 auto;width:100%}
+
+.row{display:flex;flex-direction:column;align-items:stretch;gap:6px;margin-bottom:14px}
+.row>label{flex:none;font:600 13px var(--sans);letter-spacing:.02em;color:var(--txt2)}
+.row>.grow{flex:none;min-width:0;width:100%}
+.row:has(>button){flex-direction:row;align-items:center;flex-wrap:wrap}
+.row:has(>.grow+button){flex-direction:row;flex-wrap:wrap;align-items:flex-end}
+.row:has(>.grow+button)>label{flex:0 0 100%}
+.row:has(>.grow+button)>.grow{flex:1 1 180px;width:auto}
+input[type=text],input[type=password],input[type=number],select,textarea{
+  font:15px/1.4 var(--sans);padding:12px 14px;border-radius:12px;border:1px solid var(--line2);background:var(--card);color:var(--txt)}
+select{appearance:none;-webkit-appearance:none;padding-right:34px;
+  background-image:linear-gradient(45deg,transparent 50%,#8fb3a1 50%),linear-gradient(135deg,#8fb3a1 50%,transparent 50%);
+  background-position:calc(100% - 20px) 52%,calc(100% - 14px) 52%;background-size:6px 6px;background-repeat:no-repeat}
+input:focus,select:focus,textarea:focus{border-color:var(--green);box-shadow:0 0 0 3px rgba(61,220,132,.14)}
+.btn{font:600 14px var(--sans);padding:11px 18px;border-radius:12px;border:1px solid var(--line2);background:#0c2e1e;color:#7ff0b0;min-height:42px}
+.btn:active{background:#124028}
+.btn.alt{background:var(--card2);border-color:var(--line);color:#c6d6cd}
+.btn.warn{background:#2a1a0c;border-color:#6a4a22;color:var(--amber)}
+.hint{font:13px/1.65 var(--sans);color:var(--txt3);margin:2px 0 16px}
+.hint b{color:var(--txt2);font-weight:600}
+.switch{display:flex;align-items:center;gap:12px;margin:0 0 6px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;
+  background:var(--card);font:14px/1.4 var(--sans);color:var(--txt)}
+.switch input{width:22px;height:22px;flex:none}
+pre.res{font:12.5px/1.6 var(--mono);border-radius:12px;border-color:var(--line);background:var(--card);padding:12px}
+.logline{font:13.5px/1.6 var(--sans)}
+.logline small{font:10px var(--mono)}
+
+.setHero{border-radius:18px;border-color:var(--line2);padding:18px}
+.setHero b{font:700 14px var(--sans);letter-spacing:.2em}
+.setHero small{font:13.5px/1.6 var(--sans);color:var(--txt2)}
+.setStatus{font:12.5px var(--sans);color:var(--txt3);padding-bottom:14px}
+.setSection{margin-bottom:18px}
+.setSection h3{font:700 11px var(--sans);letter-spacing:.14em;color:#7fae96;margin:0 0 9px 4px}
+.setGrid{gap:10px}
+.setCard{min-height:72px;padding:12px;border-radius:14px;border-color:var(--line);background:var(--card)}
+.setCard:active{background:#0b2418;border-color:var(--green)}
+.setGlyph{width:36px;height:36px;border-radius:50%;font:700 11px var(--sans);color:#8ff0b8;background:#0a2216;border-color:var(--line2)}
+.setText b{font:600 14px var(--sans);color:var(--txt)}
+.setText small{font:12px/1.4 var(--sans);color:var(--txt3);-webkit-line-clamp:2}
+.fcard{border-radius:14px;border-color:var(--line);background:var(--card)}
+.fcard .ft{font:600 14px var(--sans);letter-spacing:.04em}
+.fcard .fd{font:12px/1.5 var(--sans)}
+.mrow{padding:12px 16px}.mrow .mid{font:14px var(--mono)}.mrow .mmeta{font:12px var(--sans)}
+
+/* multiple brain providers */
+.provList{display:flex;flex-direction:column;gap:8px;margin:0 0 16px}
+.provRow{display:flex;align-items:center;gap:12px;padding:12px 14px;border:1px solid var(--line);border-radius:14px;background:var(--card)}
+.provRow.main{border-color:var(--green);box-shadow:0 0 0 1px rgba(61,220,132,.2)}
+.provRow input[type=checkbox]{width:22px;height:22px;flex:none;accent-color:var(--green)}
+.provRow .pi{flex:1;min-width:0}
+.provRow .pi b{display:block;font:600 14px var(--sans);color:var(--txt)}
+.provRow .pi small{display:block;font:12px var(--sans);color:var(--txt3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.provRow .btn{min-height:36px;padding:7px 12px;font-size:12.5px}
+.badge{display:inline-block;margin-left:6px;padding:2px 8px;border-radius:999px;font:600 10px var(--sans);letter-spacing:.06em;
+  color:#9fe6bd;border:1px solid var(--line2);background:#0a2216;vertical-align:middle}
+
+/* chat page */
+#chatPage{font-family:var(--sans);background:#040d09}
+#chatTitle{font:700 13px var(--sans);letter-spacing:.24em}
+#chatHead button{width:38px;height:38px;border-radius:50%}
+#chatList .msg{font:15px/1.6 var(--sans);border-radius:16px;padding:10px 14px;max-width:86%}
+#chatList .msg .who{font:600 10px var(--sans);letter-spacing:.16em}
+#chatList .msg.sys{font:12px var(--sans)}
+#chatIn{font:15px/1.5 var(--sans);border-radius:20px;padding:10px 14px}
+#chatPlus{width:40px;height:40px;border-radius:50%}
+#chatSend{height:40px;border-radius:20px;font:600 13px var(--sans);letter-spacing:.06em;padding:0 18px}
+#toast{font:13px var(--sans);border-radius:999px;padding:9px 16px}

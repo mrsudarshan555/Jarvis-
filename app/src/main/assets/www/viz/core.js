@@ -31,7 +31,7 @@
      AV.samples    Float32Array(64), 0..1 normalized waveform ring
      AV.alert      bool, optional attention signal
      AV.micLevel   0..1 your microphone (only if init({mic:true}))
-     AV.name       display name from config ("JARVIS" by default)
+     AV.name       display name from config ("STONICX" by default)
      AV.label      the dotted chip label ("J.A.R.V.I.S.")
      AV.badge      optional handle from config ("" by default)
 
@@ -66,7 +66,7 @@ const AV = (() => {
   const A = {
     state: "idle", level: 0, env: 0, alert: false, micLevel: 0,
     samples: new Float32Array(64),
-    name: "JARVIS", label: "J.A.R.V.I.S.", badge: "",
+    name: "STONICX", label: "J.A.R.V.I.S.", badge: "",
     demo: DEMO, shot: SHOT, faces: [],
     _sndOn: true, _mic: false, _readyCbs: [], _ready: false,
   };
@@ -291,7 +291,7 @@ const AV = (() => {
     if (A._mic && !DEMO) micStart();
     if (opts.sound !== false) soundInit(); else A._sndWant = false;
     if (DEMO) {
-      applyConfig({ name: Q.get("name") || "JARVIS" });
+      applyConfig({ name: Q.get("name") || "STONICX" });
     } else {
       fetch("/config", { cache: "no-store" })
         .then(r => r.json()).then(applyConfig)

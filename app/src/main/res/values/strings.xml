@@ -1,9 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="a11y_label">Jarvis screen control</string>
-    <string name="a11y_desc">Lets Jarvis read what is on the screen and tap, scroll and type for you when you ask it to. It only acts on your voice commands.</string>
-    <string name="live_channel">Jarvis voice conversation</string>
-    <string name="live_notif_title">Jarvis is listening</string>
+    <string name="a11y_label">StonicX screen control</string>
+    <string name="a11y_desc">Lets StonicX read what is on the screen and tap, scroll and type for you when you ask it to. It only acts on your voice commands, or on your pinch gestures when you turn on Hands touch.</string>
+    <string name="live_channel">StonicX voice conversation</string>
+    <string name="live_notif_title">StonicX is listening</string>
     <string name="live_notif_text">Live voice conversation is on</string>
     <string name="live_notif_stop">Stop</string>
+    <string name="notif_label">StonicX notifications</string>
+    <string name="hands_ctl_channel">StonicX hands touch</string>
+    <string name="hands_ctl_title">Hands touch is on</string>
+    <string name="hands_ctl_text">Pinch = tap · pinch-drag = swipe · bar: home, back, recents, stop</string>
+    <string name="hands_ctl_home">Home</string>
+    <string name="hands_ctl_back">Back</string>
+    <string name="hands_ctl_stop">Stop</string>
+    <string name="hands_ctl_no_a11y">Switch on StonicX screen control in Settings → Accessibility first.</string>
+    <string name="hands_ctl_no_cam">Camera permission is needed for hands touch.</string>
 </resources>

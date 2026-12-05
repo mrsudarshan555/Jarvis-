@@ -1,8 +1,8 @@
 /*
- * Jarvis phone shim. Loaded by each face BEFORE core.js.
+ * StonicX phone shim. Loaded by each face BEFORE core.js.
  *
  * The original ai-visualizer polls a Python server (/state, /config). On the
- * phone there is no server: the parent page (js/bus.js) owns the voice state,
+ * phone there is no server: the parent page (js/core/bus.js) owns the voice state,
  * and this shim answers those two requests from it. core.js and the faces are
  * otherwise untouched, so the look is exactly the original.
  *

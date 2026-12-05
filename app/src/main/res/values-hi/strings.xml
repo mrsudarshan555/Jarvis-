@@ -1,9 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="a11y_label">Jarvis स्क्रीन कंट्रोल</string>
-    <string name="a11y_desc">आपके कहने पर Jarvis स्क्रीन पर जो है उसे पढ़ सकता है और आपके लिए टैप, स्क्रॉल और टाइप कर सकता है। यह सिर्फ़ आपकी आवाज़ के आदेश पर काम करता है।</string>
-    <string name="live_channel">Jarvis की आवाज़ वाली बातचीत</string>
-    <string name="live_notif_title">Jarvis सुन रहा है</string>
+    <string name="a11y_label">StonicX स्क्रीन कंट्रोल</string>
+    <string name="a11y_desc">आपके कहने पर StonicX स्क्रीन पर जो है उसे पढ़ सकता है और आपके लिए टैप, स्क्रॉल और टाइप कर सकता है। यह सिर्फ़ आपकी आवाज़ के आदेश पर, या Hands touch चालू होने पर आपके pinch gestures पर काम करता है।</string>
+    <string name="live_channel">StonicX की आवाज़ वाली बातचीत</string>
+    <string name="live_notif_title">StonicX सुन रहा है</string>
     <string name="live_notif_text">लाइव आवाज़ बातचीत चालू है</string>
     <string name="live_notif_stop">रोकें</string>
+    <string name="notif_label">StonicX notifications</string>
+    <string name="hands_ctl_channel">StonicX hands touch</string>
+    <string name="hands_ctl_title">Hands touch चालू है</string>
+    <string name="hands_ctl_text">Pinch = tap · pinch-drag = swipe · bar: home, back, recents, stop</string>
+    <string name="hands_ctl_home">Home</string>
+    <string name="hands_ctl_back">Back</string>
+    <string name="hands_ctl_stop">रोकें</string>
+    <string name="hands_ctl_no_a11y">पहले Settings → Accessibility में StonicX screen control चालू करो।</string>
+    <string name="hands_ctl_no_cam">Hands touch के लिए camera permission चाहिए।</string>
 </resources>

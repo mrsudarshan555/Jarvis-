@@ -285,7 +285,7 @@ class LiveService : Service(), GeminiLiveClient.Listener {
     override fun onToolCall(callId: String, name: String, args: JSONObject) {
         val s = sink
         if (s == null) {
-            client?.sendToolResponse(callId, name, JSONObject().put("error", "The Jarvis screen is not available right now."))
+            client?.sendToolResponse(callId, name, JSONObject().put("error", "The StonicX screen is not available right now."))
             return
         }
         setState("thinking")

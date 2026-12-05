@@ -1,0 +1,365 @@
+package com.mrsudarshan.jarvis
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.Context
+import android.content.Intent
+import android.graphics.Color
+import android.graphics.PixelFormat
+import android.graphics.drawable.GradientDrawable
+import android.media.AudioManager
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.os.IBinder
+import android.view.Gravity
+import android.view.MotionEvent
+import android.view.View
+import android.view.WindowManager
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.widget.LinearLayout
+import android.widget.TextView
+import android.widget.Toast
+import kotlin.math.max
+import kotlin.math.min
+
+/**
+ * The floating green StonicX orb. It lives above other apps, can be dragged,
+ * snaps to a screen edge on release, resizes from the corner, and exposes
+ * Mute / Build / Code / Terminal without reopening the full app first.
+ */
+class OverlayOrbService : Service() {
+    private lateinit var wm: WindowManager
+    private lateinit var root: LinearLayout
+    private lateinit var web: WebView
+    private lateinit var bar: LinearLayout
+    private lateinit var muteBtn: TextView
+    private lateinit var params: WindowManager.LayoutParams
+    private var glow: EdgeGlowView? = null
+    private val main = Handler(Looper.getMainLooper())
+    private lateinit var audio: AudioManager
+    private val prefs by lazy { getSharedPreferences("stonicx_orb", MODE_PRIVATE) }
+
+    private var size = 0
+    private var lastState = "idle"
+    private var muted = false
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onCreate() {
+        super.onCreate()
+        running = true
+        instance = this
+        wm = getSystemService(Context.WINDOW_SERVICE) as WindowManager
+        audio = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        muted = audio.isStreamMute(AudioManager.STREAM_MUSIC)
+        startForeground(NOTIF_ID, notification())
+        build()
+    }
+
+    private fun dp(v: Int): Int = (v * resources.displayMetrics.density + 0.5f).toInt()
+
+    private fun screen(): Pair<Int, Int> {
+        val m = resources.displayMetrics
+        return Pair(m.widthPixels, m.heightPixels)
+    }
+
+    private fun build() {
+        // v2: the orb is bigger and starts in the top corner; older saved size/position are reset once
+        if (!prefs.getBoolean("v2", false)) prefs.edit().clear().putBoolean("v2", true).apply()
+        size = prefs.getInt("size", dp(DEFAULT_DP)).coerceIn(dp(MIN_DP), dp(MAX_DP))
+        addGlow()
+        root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = GradientDrawable().apply {
+                setColor(0x99020a06.toInt())
+                cornerRadius = dp(18).toFloat()
+                setStroke(dp(1), 0xFF2F7A52.toInt())
+            }
+            clipToOutline = false
+        }
+
+        bar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(5), 0, dp(2), 0)
+        }
+        val grip = TextView(this).apply {
+            text = "⠿"
+            setTextColor(0xFF8FE0B2.toInt())
+            textSize = 12f
+            gravity = Gravity.CENTER
+            layoutParams = LinearLayout.LayoutParams(dp(22), dp(24))
+            setOnTouchListener(dragListener())
+        }
+        val title = TextView(this).apply {
+            text = "STONICX"
+            setTextColor(0xFF9FE6BD.toInt())
+            textSize = 8f
+            letterSpacing = 0.18f
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, dp(24), 1f)
+        }
+        val resize = TextView(this).apply {
+            text = "⤡"
+            setTextColor(0xFF9FE6BD.toInt())
+            textSize = 13f
+            gravity = Gravity.CENTER
+            layoutParams = LinearLayout.LayoutParams(dp(26), dp(24))
+            setOnTouchListener(resizeListener())
+        }
+        val close = TextView(this).apply {
+            text = "×"
+            setTextColor(0xFFB7D8C7.toInt())
+            textSize = 16f
+            gravity = Gravity.CENTER
+            layoutParams = LinearLayout.LayoutParams(dp(26), dp(24))
+            setOnClickListener { stopSelf() }
+        }
+        bar.addView(grip)
+        bar.addView(title)
+        bar.addView(resize)
+        bar.addView(close)
+        root.addView(bar, LinearLayout.LayoutParams(size, dp(24)))
+
+        web = WebView(this)
+        web.setBackgroundColor(Color.TRANSPARENT)
+        web.setLayerType(View.LAYER_TYPE_HARDWARE, null)
+        web.settings.javaScriptEnabled = true
+        web.settings.domStorageEnabled = true
+        web.settings.allowFileAccess = true
+        web.settings.mediaPlaybackRequiresUserGesture = false
+        web.webViewClient = object : WebViewClient() {
+            override fun onPageFinished(view: WebView?, url: String?) { pushToOrb(lastState) }
+        }
+        web.loadUrl("file:///android_asset/www/orb/orbj.html")
+        root.addView(web, LinearLayout.LayoutParams(size, size))
+
+        val controls = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            setPadding(dp(4), dp(3), dp(4), dp(4))
+        }
+        muteBtn = chip(if (muted) "UNMUTE" else "MUTE") { toggleMute() }
+        controls.addView(muteBtn)
+        controls.addView(chip("BUILD") { open("build") })
+        controls.addView(chip("CODE") { open("code") })
+        controls.addView(chip("TERM") { open("terminal") })
+        root.addView(controls, LinearLayout.LayoutParams(size, dp(30)))
+
+        params = WindowManager.LayoutParams(
+            size,
+            size + dp(54),
+            if (Build.VERSION.SDK_INT >= 26) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+            else @Suppress("DEPRECATION") WindowManager.LayoutParams.TYPE_PHONE,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.TOP or Gravity.START
+            val (sw, sh) = screen()
+            x = prefs.getInt("x", sw - size - dp(8)).coerceIn(0, max(0, sw - size))
+            y = prefs.getInt("y", dp(48)).coerceIn(0, max(0, sh - size - dp(54)))
+        }
+        wm.addView(root, params)
+    }
+
+    /** full-screen, touch-transparent window with the light-green edge glow (added first, so the orb stays above it) */
+    private fun addGlow() {
+        try {
+            val g = EdgeGlowView(this)
+            val lp = WindowManager.LayoutParams(
+                WindowManager.LayoutParams.MATCH_PARENT,
+                WindowManager.LayoutParams.MATCH_PARENT,
+                if (Build.VERSION.SDK_INT >= 26) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+                else @Suppress("DEPRECATION") WindowManager.LayoutParams.TYPE_PHONE,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                    WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                    WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+                    WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                    WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+                PixelFormat.TRANSLUCENT
+            ).apply { gravity = Gravity.TOP or Gravity.START }
+            wm.addView(g, lp)
+            g.setOrbState(lastState)
+            glow = g
+        } catch (e: Exception) { glow = null }
+    }
+
+    private fun pushToOrb(s: String) {
+        try { if (this::web.isInitialized) web.evaluateJavascript("try{window.JarvisOrb&&JarvisOrb.setState('" + s + "')}catch(e){}", null) } catch (e: Exception) {}
+    }
+
+    /** the app reports idle / listening / thinking / speaking: the orb and the edge glow follow it */
+    private fun applyState(s: String) {
+        lastState = s
+        glow?.setOrbState(s)
+        pushToOrb(s)
+    }
+
+    private fun chip(label: String, tap: () -> Unit): TextView = TextView(this).apply {
+        text = label
+        setTextColor(0xFF9FE6BD.toInt())
+        textSize = 7.5f
+        letterSpacing = 0.08f
+        gravity = Gravity.CENTER
+        isClickable = true
+        isFocusable = false
+        setPadding(dp(2), 0, dp(2), 0)
+        layoutParams = LinearLayout.LayoutParams(0, dp(23), 1f).apply { marginEnd = dp(3) }
+        background = GradientDrawable().apply {
+            setColor(0xAA04120B.toInt())
+            cornerRadius = dp(7).toFloat()
+            setStroke(dp(1), 0xFF244C39.toInt())
+        }
+        setOnClickListener { tap() }
+    }
+
+    private fun dragListener() = object : View.OnTouchListener {
+        private var downX = 0f
+        private var downY = 0f
+        private var startX = 0
+        private var startY = 0
+        override fun onTouch(v: View, e: MotionEvent): Boolean {
+            when (e.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    downX = e.rawX; downY = e.rawY
+                    startX = params.x; startY = params.y
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    val (sw, sh) = screen()
+                    params.x = (startX + (e.rawX - downX).toInt()).coerceIn(0, max(0, sw - params.width))
+                    params.y = (startY + (e.rawY - downY).toInt()).coerceIn(0, max(0, sh - params.height))
+                    wm.updateViewLayout(root, params)
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> snap()
+            }
+            return true
+        }
+    }
+
+    private fun resizeListener() = object : View.OnTouchListener {
+        private var downX = 0f
+        private var downY = 0f
+        private var base = 0
+        override fun onTouch(v: View, e: MotionEvent): Boolean {
+            when (e.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    downX = e.rawX; downY = e.rawY; base = size
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    val d = max(e.rawX - downX, e.rawY - downY).toInt()
+                    resize((base + d).coerceIn(dp(MIN_DP), dp(MAX_DP)))
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    prefs.edit().putInt("size", size).apply()
+                    snap()
+                }
+            }
+            return true
+        }
+    }
+
+    private fun resize(next: Int) {
+        if (next == size) return
+        size = next
+        params.width = size
+        params.height = size + dp(54)
+        root.layoutParams.width = size
+        root.layoutParams.height = size + dp(54)
+        bar.layoutParams = LinearLayout.LayoutParams(size, dp(24))
+        web.layoutParams = LinearLayout.LayoutParams(size, size)
+        val controls = root.getChildAt(2)
+        controls.layoutParams = LinearLayout.LayoutParams(size, dp(30))
+        val (sw, sh) = screen()
+        params.x = params.x.coerceIn(0, max(0, sw - size))
+        params.y = params.y.coerceIn(0, max(0, sh - size - dp(54)))
+        wm.updateViewLayout(root, params)
+    }
+
+    private fun snap() {
+        val (sw, sh) = screen()
+        params.x = if (params.x + params.width / 2 < sw / 2) dp(4) else sw - params.width - dp(4)
+        params.y = params.y.coerceIn(0, max(0, sh - params.height))
+        wm.updateViewLayout(root, params)
+        prefs.edit().putInt("x", params.x).putInt("y", params.y).apply()
+    }
+
+    private fun toggleMute() {
+        muted = !muted
+        audio.adjustStreamVolume(
+            AudioManager.STREAM_MUSIC,
+            if (muted) AudioManager.ADJUST_MUTE else AudioManager.ADJUST_UNMUTE,
+            AudioManager.FLAG_SHOW_UI
+        )
+        muteBtn.text = if (muted) "UNMUTE" else "MUTE"
+        Toast.makeText(this, if (muted) "StonicX muted" else "StonicX unmuted", Toast.LENGTH_SHORT).show()
+    }
+
+    private fun open(where: String) {
+        val i = Intent(this, MainActivity::class.java).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            putExtra("overlay_cmd", where)
+        }
+        startActivity(i)
+    }
+
+    private fun notification(): Notification {
+        val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        if (Build.VERSION.SDK_INT >= 26) {
+            nm.createNotificationChannel(NotificationChannel(CHANNEL, "StonicX orb", NotificationManager.IMPORTANCE_LOW))
+        }
+        val open = PendingIntent.getActivity(
+            this, 0, Intent(this, MainActivity::class.java),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val b = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, CHANNEL) else @Suppress("DEPRECATION") Notification.Builder(this)
+        return b.setSmallIcon(R.mipmap.ic_launcher)
+            .setContentTitle("StonicX orb")
+            .setContentText("Floating controls are active")
+            .setContentIntent(open)
+            .setOngoing(true)
+            .build()
+    }
+
+    override fun onDestroy() {
+        running = false
+        instance = null
+        try { glow?.let { wm.removeView(it) } } catch (e: Exception) {}
+        glow = null
+        try { if (this::root.isInitialized) wm.removeView(root) } catch (e: Exception) {}
+        try { if (this::web.isInitialized) web.destroy() } catch (e: Exception) {}
+        super.onDestroy()
+    }
+
+    companion object {
+        const val CHANNEL = "stonicx_orb"
+        const val NOTIF_ID = 9021
+        const val DEFAULT_DP = 220
+        const val MIN_DP = 140
+        const val MAX_DP = 360
+        @Volatile private var instance: OverlayOrbService? = null
+
+        /** called from the page (any thread) whenever the assistant's state changes */
+        fun pushState(s: String) {
+            val st = when (s) { "listening", "thinking", "speaking" -> s; else -> "idle" }
+            val svc = instance ?: return
+            svc.main.post { svc.applyState(st) }
+        }
+        @Volatile var running = false
+            private set
+
+        fun start(ctx: Context) {
+            ctx.startService(Intent(ctx, OverlayOrbService::class.java))
+        }
+
+        fun stop(ctx: Context) {
+            ctx.stopService(Intent(ctx, OverlayOrbService::class.java))
+        }
+    }
+}

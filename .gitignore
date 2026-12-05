@@ -5,3 +5,8 @@ local.properties
 *.iml
 *.apk
 .DS_Store
+keystore.properties
+signing/*.jks
+__pycache__/
+*.pyc
+node_modules/

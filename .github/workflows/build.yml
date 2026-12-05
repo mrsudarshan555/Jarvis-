@@ -6,11 +6,12 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   apk:
     runs-on: ubuntu-latest
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
 
@@ -19,30 +20,56 @@ jobs:
           distribution: temurin
           java-version: "17"
 
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
       - uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: "8.7"
+          gradle-version: "8.9"
 
-      # The OpenRouter key lives in the repo secret KEY_. It is baked into the APK ONLY when
-      # this repository is private (an APK or artifact of a public repo is downloadable by
-      # anyone). In a public repo the key is skipped; type it once in the app instead.
-      - name: Embed OpenRouter key (private repo only)
+      # No API key is baked into the APK. The user enters one Brain key in the app;
+      # Chat, Build/Code and Voice all use that same provider/model/key.
+      - name: Test web layer
+        run: node --test tests/run.mjs
+
+      # Same signing key as the installed StonicX, so every GitHub build updates it in place.
+      # Add repository secret KEYSTORE_BASE64 = base64 -w0 signing/jarvis-stable.jks
+      - name: Restore signing key
         env:
-          OR_KEY: ${{ secrets.KEY_ }}
-          IS_PRIVATE: ${{ github.event.repository.private }}
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PROPERTIES: ${{ secrets.KEYSTORE_PROPERTIES }}
         run: |
-          if [ "$IS_PRIVATE" = "true" ] && [ -n "$OR_KEY" ]; then
-            jq -nr --arg k "$OR_KEY" '"window.JARVIS_LOCAL = " + ({openrouterKey:$k}|tojson) + ";"' > app/src/main/assets/www/config.local.js
-            echo "OpenRouter key embedded (private repo)."
-          else
-            echo "OpenRouter key NOT embedded (repo is public, or secret KEY_ is empty). Enter it in the app: Settings > Brain."
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "::error::Missing KEYSTORE_BASE64 repository secret; refusing to build an APK with a different signature."
+            exit 1
           fi
+          mkdir -p signing
+          printf '%s' "$KEYSTORE_BASE64" | base64 -d > signing/jarvis-stable.jks
+          if [ -n "$KEYSTORE_PROPERTIES" ]; then
+            printf '%s\n' "$KEYSTORE_PROPERTIES" > keystore.properties
+          fi
+          echo "Signing key restored."
 
       - name: Build debug APK
         run: gradle --no-daemon :app:assembleDebug
 
       - uses: actions/upload-artifact@v4
         with:
-          name: Jarvis-apk
+          name: StonicX-apk
           path: app/build/outputs/apk/debug/app-debug.apk
           retention-days: 30
+
+      - name: Name the APK
+        run: cp app/build/outputs/apk/debug/app-debug.apk "StonicX-build-${{ github.run_number }}.apk"
+
+      # every push builds an APK and publishes it as a new Release (tag build-N), newest = "Latest"
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.run_number }}
+          target_commitish: ${{ github.sha }}
+          name: StonicX build ${{ github.run_number }}
+          body: ${{ github.event.head_commit.message }}
+          make_latest: true
+          files: StonicX-build-${{ github.run_number }}.apk

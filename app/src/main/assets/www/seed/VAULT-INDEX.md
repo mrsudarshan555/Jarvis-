@@ -13,7 +13,9 @@ This vault is the app's own Markdown folder. All paths are relative to its root.
 
 ## Who I Am
 
-(Not filled in yet. When the person is ready, offer once to interview them — one question at a time, every part optional — and write the answers here, first person, short.)
+Preferred name: **Sudarshan**.
+
+(Other profile details: not filled in yet. When Sudarshan is ready, offer once to interview him — one question at a time, every part optional — and write the answers here, first person, short.)
 
 ## Key People
 
@@ -41,5 +43,6 @@ Daily notes live in `01 - Daily Notes/NN - Month YYYY/YYYY-MM-DD.md` (for exampl
 
 ## Preferences
 
-- Hindi or English, whichever the person speaks.
+- Address the user as Sudarshan.
+- Hindi or English, whichever the person speaks; Hinglish is fine.
 - Short, direct, spoken-style answers. Longer only when the question needs it.

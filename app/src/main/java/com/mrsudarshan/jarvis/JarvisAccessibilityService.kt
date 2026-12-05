@@ -10,6 +10,8 @@ import android.os.Build
 import android.os.Bundle
 import android.util.Base64
 import android.view.Display
+import android.view.View
+import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import org.json.JSONArray
@@ -38,17 +40,67 @@ class JarvisAccessibilityService : AccessibilityService() {
 
     override fun onUnbind(intent: Intent?): Boolean {
         instance = null
+        try { HandsControlService.stop(this) } catch (e: Exception) {}
         return super.onUnbind(intent)
     }
 
     override fun onDestroy() {
         instance = null
+        try { HandsControlService.stop(this) } catch (e: Exception) {}
         super.onDestroy()
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {}
 
     override fun onInterrupt() {}
+
+    // ---------------------------------------------------------------- hands touch overlay
+
+    fun addOverlayWindow(v: View, p: WindowManager.LayoutParams): Boolean {
+        return try {
+            (getSystemService(WINDOW_SERVICE) as WindowManager).addView(v, p)
+            true
+        } catch (e: Exception) {
+            false
+        }
+    }
+
+    fun removeOverlayWindow(v: View) {
+        try { (getSystemService(WINDOW_SERVICE) as WindowManager).removeView(v) } catch (e: Exception) {}
+    }
+
+    /** One tap (or a held press) at physical screen pixels from the hand cursor. */
+    fun handTap(x: Float, y: Float, long: Boolean): Boolean {
+        val path = Path()
+        path.moveTo(x, y)
+        val ms = if (long) 700L else 55L
+        return try {
+            dispatchGesture(GestureDescription.Builder()
+                .addStroke(GestureDescription.StrokeDescription(path, 0L, ms)).build(), null, null)
+        } catch (e: Exception) { false }
+    }
+
+    /** A released pinch that moved becomes a real swipe/scroll. */
+    fun handSwipe(x1: Float, y1: Float, x2: Float, y2: Float, ms: Long): Boolean {
+        val path = Path()
+        path.moveTo(x1, y1)
+        path.lineTo(x2, y2)
+        return try {
+            dispatchGesture(GestureDescription.Builder()
+                .addStroke(GestureDescription.StrokeDescription(path, 0L, ms.coerceIn(50L, 600L))).build(), null, null)
+        } catch (e: Exception) { false }
+    }
+
+    fun handGlobal(action: String): Boolean {
+        val code = when (action) {
+            "home" -> GLOBAL_ACTION_HOME
+            "back" -> GLOBAL_ACTION_BACK
+            "recents" -> GLOBAL_ACTION_RECENTS
+            "notifications" -> GLOBAL_ACTION_NOTIFICATIONS
+            else -> return false
+        }
+        return try { performGlobalAction(code) } catch (e: Exception) { false }
+    }
 
     private fun ok(msg: String): JSONObject = JSONObject().put("ok", true).put("message", msg)
 
@@ -258,7 +310,7 @@ class JarvisAccessibilityService : AccessibilityService() {
                 val i = Intent(this, MainActivity::class.java)
                 i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
                 startActivity(i)
-                return ok("Back in Jarvis.")
+                return ok("Back in StonicX.")
             }
             else -> return bad("Unknown action: $action")
         }

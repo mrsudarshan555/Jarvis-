@@ -47,6 +47,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
   .sq.tl{top:64px;left:34px}
   .sq.tr{top:64px;right:34px}
 
+  /* desktop HUD geometry, kept identical so the phone face looks like the original */
   #brand{position:absolute;top:34px;left:56px}
   #brand .t{font-size:clamp(15px,1.1vw,22px);letter-spacing:.62em;color:var(--ink);text-shadow:0 0 12px rgba(120,255,190,.4)}
   #brand .s{margin-top:7px;font-size:clamp(8px,.55vw,11px);letter-spacing:.34em;color:var(--dim)}
@@ -58,9 +59,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
   @keyframes rot{to{transform:rotate(360deg)}}
   #clock{margin-top:8px;font-size:clamp(11px,.8vw,16px);letter-spacing:.3em;color:#8fe8b8;text-shadow:0 0 10px rgba(90,240,160,.4)}
   #orb{margin:14px 0 0 auto;width:clamp(34px,2.6vw,52px);height:clamp(34px,2.6vw,52px);border-radius:50%;
-       background:radial-gradient(circle at 38% 32%,#7dffb8 0%,#1d9c58 42%,#06301a 100%);
-       box-shadow:0 0 24px rgba(61,220,132,.5),inset 0 0 14px rgba(0,0,0,.55);position:relative}
-  #orb::after{content:"";position:absolute;inset:-5px;border-radius:50%;border:1px solid rgba(61,220,132,.35)}
+       border:0;background:transparent;display:block;overflow:hidden;
+       box-shadow:0 0 24px rgba(61,220,132,.5);position:relative}
 
   @keyframes blink{50%{opacity:.15}}
 
@@ -71,6 +71,13 @@ SPDX-License-Identifier: AGPL-3.0-or-later
   #hint .proc{color:#8fe8b8;display:none}
   #echo{position:absolute;bottom:76px;left:56px;font-size:clamp(10px,.72vw,14px);letter-spacing:.22em;color:#c5dccf;
         text-shadow:0 0 8px rgba(120,250,180,.25)}
+  /* only very small landscape phones get a slight shrink, never a smaller canvas */
+  @media (max-width:600px),(max-height:330px){
+    #brand{top:18px;left:28px} #brand .t{font-size:15px;letter-spacing:.5em} #brand .s{margin-top:4px;font-size:8px;letter-spacing:.28em}
+    #statusblock{top:18px;right:28px} #statemode{font-size:13px;letter-spacing:.4em} #clock{margin-top:4px;font-size:10px}
+    #orb{margin-top:8px;width:28px;height:28px}
+    #micline{bottom:16px;left:28px;font-size:8px} #hint{bottom:16px;right:28px;font-size:8px} #echo{bottom:44px;left:28px;font-size:10px}
+  }
   #echo .cur{display:inline-block;width:.55em;height:1.05em;background:#8fe8b8;vertical-align:-12%;animation:blink .9s steps(2,start) infinite}
 
   #vig{position:fixed;inset:0;pointer-events:none;z-index:8;
@@ -93,7 +100,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
   <div id="statusblock">
     <div id="statemode">IDLE</div>
     <div id="clock">00:00:00</div>
-    <div id="orb"></div>
+    <iframe id="orb" src="../../../orb/orbj.html" title="orb" scrolling="no"></iframe>
   </div>
 
   <div id="echo"></div>
@@ -134,7 +141,11 @@ AV.ready(a=>{
 });
 
 const cv=document.getElementById("stage"), ctx=cv.getContext("2d");
-let W=0,H=0,DPR=1;
+/* sharp by default: render at up to 2.5x the screen density. ?lq=1 is the
+   explicit performance mode (fewer pixels, still full size — never a blurry
+   half-size canvas stretched back up). */
+const LQ = Q.get("lq") === "1";
+let W=0,H=0,DPR=1,DPR_CAP=LQ?1.5:2.5;
 
 const GREEN="#3ddc84", GREEN_HOT="#a6ffd0", AMBER="#e7c368", AMBER_HOT="#ffe9ae";
 /* the voice palette — the board goes multi-color while the agent talks */
@@ -1016,7 +1027,7 @@ function frame(dt){
 /* ---------------- boot / loop ---------------- */
 function resize(){
   if(cine)endCine();
-  DPR=Math.min(window.devicePixelRatio||1,1.25);
+  DPR=Math.min(window.devicePixelRatio||1,DPR_CAP);
   W=cv.width=innerWidth*DPR;H=cv.height=innerHeight*DPR;
   cv.style.width=innerWidth+"px";cv.style.height=innerHeight+"px";
   buildBoard();
@@ -1056,6 +1067,8 @@ if(SHOT){
   function loop(ts){
     const dt=Math.min(50,ts-last);last=ts;
     frame(dt);
+    // the canvas stays at full resolution; slow phones just drop a frame
+    // instead of silently becoming blurry (was the old 1.25 downscale)
     if(fpsEl&&fpsEl.dataset.on){fpsAcc+=dt;fpsN++;
       if(fpsAcc>=500){fpsEl.textContent="FPS "+Math.round(1000/(fpsAcc/fpsN));fpsAcc=0;fpsN=0;}}
     requestAnimationFrame(loop);

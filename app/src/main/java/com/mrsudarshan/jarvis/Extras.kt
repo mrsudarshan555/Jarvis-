@@ -9,7 +9,10 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.media.AudioManager
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.net.Uri
+import android.net.wifi.WifiManager
 import android.os.BatteryManager
 import android.os.Build
 import android.os.Environment
@@ -20,6 +23,7 @@ import android.provider.CallLog
 import android.provider.ContactsContract
 import android.provider.MediaStore
 import android.provider.Settings
+import android.provider.Telephony
 import android.telecom.TelecomManager
 import android.view.KeyEvent
 import android.widget.Toast
@@ -56,6 +60,14 @@ class Extras(private val a: MainActivity) {
             "save_contact" -> saveContact(id, o)
             "call_log" -> callLog(id, o)
             "call_control" -> callControl(id, o)
+            "read_sms" -> readSms(id, o)
+            "calendar_read" -> calendarRead(id, o)
+            "device_info" -> deviceInfo(id)
+            "network" -> network(id)
+            "vibrate" -> vibrate(id, o)
+            "app_info" -> appInfo(id, o)
+            "battery_opt" -> batterySettings(id)
+            "notification_settings" -> notifSettings(id)
             "list_apps" -> listApps(id, o)
             "uninstall_app" -> uninstall(id, o)
             "install_app" -> installApp(id, o)
@@ -126,7 +138,7 @@ class Extras(private val a: MainActivity) {
         }
         if (!Settings.System.canWrite(a)) {
             openNow(Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, Uri.parse("package:${a.packageName}")))
-            a.done(id, false, "Jarvis needs the 'Modify system settings' permission first. That settings screen is open now; ask the user to allow it, then try again.")
+            a.done(id, false, "StonicX needs the 'Modify system settings' permission first. That settings screen is open now; ask the user to allow it, then try again.")
             return
         }
         if (o.has("auto")) {
@@ -164,7 +176,7 @@ class Extras(private val a: MainActivity) {
         val nm = a.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         if (target != AudioManager.RINGER_MODE_NORMAL && !nm.isNotificationPolicyAccessGranted) {
             openNow(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS))
-            a.done(id, false, "Android needs 'Do not disturb access' for Jarvis before it can silence the phone. That screen is open now; ask the user to allow it, then try again.")
+            a.done(id, false, "Android needs 'Do not disturb access' for StonicX before it can silence the phone. That screen is open now; ask the user to allow it, then try again.")
             return
         }
         am.ringerMode = target
@@ -199,7 +211,7 @@ class Extras(private val a: MainActivity) {
     private fun clipboard(id: String, o: JSONObject) {
         val cm = a.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         if (o.optString("action") == "write") {
-            cm.setPrimaryClip(ClipData.newPlainText("Jarvis", o.optString("text")))
+            cm.setPrimaryClip(ClipData.newPlainText("StonicX", o.optString("text")))
             a.done(id, true, "Copied to the clipboard.")
         } else {
             val clip = cm.primaryClip
@@ -441,6 +453,171 @@ class Extras(private val a: MainActivity) {
                 else -> a.done(id, false, "action must be answer or end.")
             }
         }
+    }
+
+    // ---------------------------------------------------------------- messages, calendar, device
+
+    private fun readSms(id: String, o: JSONObject) {
+        a.ensure(arrayOf(Manifest.permission.READ_SMS)) {
+            if (!a.has(Manifest.permission.READ_SMS)) {
+                a.done(id, false, "SMS permission was denied, so I can't read messages.")
+                return@ensure
+            }
+            Thread {
+                try {
+                    val lim = o.optInt("limit", 8).coerceIn(1, 40)
+                    val sent = o.optBoolean("sent", false)
+                    val uri = if (sent) Telephony.Sms.Sent.CONTENT_URI else Telephony.Sms.Inbox.CONTENT_URI
+                    val fmt = SimpleDateFormat("d MMM HH:mm", Locale.getDefault())
+                    val lines = ArrayList<String>()
+                    a.contentResolver.query(
+                        uri,
+                        arrayOf(Telephony.Sms.ADDRESS, Telephony.Sms.BODY, Telephony.Sms.DATE),
+                        null, null, Telephony.Sms.DATE + " DESC"
+                    )?.use { c ->
+                        while (c.moveToNext() && lines.size < lim) {
+                            val who = c.getString(0) ?: "unknown"
+                            val body = (c.getString(1) ?: "").replace("\n", " ").take(240)
+                            lines.add("${if (sent) "to" else "from"} $who: $body (${fmt.format(Date(c.getLong(2)))})")
+                        }
+                    }
+                    a.done(id, true, if (lines.isEmpty()) "No messages found." else lines.joinToString("\n"))
+                } catch (e: Exception) {
+                    a.done(id, false, "Couldn't read messages: ${e.message}")
+                }
+            }.start()
+        }
+    }
+
+    private fun calendarRead(id: String, o: JSONObject) {
+        a.ensure(arrayOf(Manifest.permission.READ_CALENDAR)) {
+            if (!a.has(Manifest.permission.READ_CALENDAR)) {
+                a.done(id, false, "Calendar permission was denied.")
+                return@ensure
+            }
+            Thread {
+                try {
+                    val days = o.optInt("days", 7).coerceIn(1, 60)
+                    val begin = System.currentTimeMillis()
+                    val end = begin + days * 86400000L
+                    val builder = CalendarContract.Instances.CONTENT_URI.buildUpon()
+                    android.content.ContentUris.appendId(builder, begin)
+                    android.content.ContentUris.appendId(builder, end)
+                    val fmt = SimpleDateFormat("EEE d MMM, HH:mm", Locale.getDefault())
+                    val lines = ArrayList<String>()
+                    a.contentResolver.query(
+                        builder.build(),
+                        arrayOf(CalendarContract.Instances.TITLE, CalendarContract.Instances.DTSTART,
+                            CalendarContract.Instances.EVENT_LOCATION),
+                        null, null, CalendarContract.Instances.DTSTART + " ASC"
+                    )?.use { c ->
+                        while (c.moveToNext() && lines.size < 40) {
+                            val title = c.getString(0) ?: "(no title)"
+                            val at = fmt.format(Date(c.getLong(1)))
+                            val loc = c.getString(2)
+                            lines.add("$at — $title" + (if (!loc.isNullOrBlank()) " at $loc" else ""))
+                        }
+                    }
+                    a.done(id, true, if (lines.isEmpty()) "No events in the next $days days." else lines.joinToString("\n"))
+                } catch (e: Exception) {
+                    a.done(id, false, "Couldn't read the calendar: ${e.message}")
+                }
+            }.start()
+        }
+    }
+
+    private fun deviceInfo(id: String) {
+        try {
+            val am = a.getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager
+            val mi = android.app.ActivityManager.MemoryInfo()
+            am.getMemoryInfo(mi)
+            val st = StatFs(Environment.getDataDirectory().path)
+            val gb = 1024.0 * 1024.0 * 1024.0
+            val pct = try {
+                val b = a.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+                val lvl = b?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
+                val sc = b?.getIntExtra(BatteryManager.EXTRA_SCALE, 100) ?: 100
+                if (lvl >= 0) " · battery $lvl%" else ""
+            } catch (e: Exception) { "" }
+            a.done(id, true, "${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT})" +
+                " · RAM ${mi.availMem / 1048576L} MB free of ${mi.totalMem / 1048576L} MB" +
+                " · storage %.1f GB free of %.1f GB".format(Locale.US, st.availableBytes / gb, st.totalBytes / gb) + pct +
+                " · screen ${a.resources.displayMetrics.widthPixels}x${a.resources.displayMetrics.heightPixels}.")
+        } catch (e: Exception) {
+            a.done(id, false, "Couldn't read device info: ${e.message}")
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun network(id: String) {
+        try {
+            val cm = a.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+            val net = cm.activeNetwork
+            val caps = cm.getNetworkCapabilities(net)
+            val kind = when {
+                caps == null -> "no connection"
+                caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> "WiFi"
+                caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> "mobile data"
+                caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) -> "ethernet"
+                caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN) -> "VPN"
+                else -> "connected"
+            }
+            var wifi = ""
+            try {
+                val wm = a.applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
+                val info = wm.connectionInfo
+                if (info != null && info.networkId != -1) wifi = " · WiFi network: " + (info.ssid ?: "").trim('"')
+            } catch (e: Exception) { }
+            val ips = ArrayList<String>()
+            try {
+                val nifs = java.net.NetworkInterface.getNetworkInterfaces()
+                for (nif in java.util.Collections.list(nifs)) {
+                    if (!nif.isUp || nif.isLoopback) continue
+                    for (addr in java.util.Collections.list(nif.inetAddresses)) {
+                        if (!addr.isLoopbackAddress && addr is java.net.Inet4Address) ips.add(addr.hostAddress ?: "")
+                    }
+                }
+            } catch (e: Exception) { }
+            a.done(id, true, "Network: $kind$wifi" + (if (ips.isNotEmpty()) " · IP " + ips.joinToString(", ") else "") + ".")
+        } catch (e: Exception) {
+            a.done(id, false, "Couldn't read the network: ${e.message}")
+        }
+    }
+
+    private fun vibrate(id: String, o: JSONObject) {
+        try {
+            val v = a.getSystemService(Context.VIBRATOR_SERVICE) as android.os.Vibrator
+            val ms = o.optInt("ms", 250).coerceIn(10, 3000)
+            if (Build.VERSION.SDK_INT >= 26) {
+                v.vibrate(android.os.VibrationEffect.createOneShot(ms.toLong(), android.os.VibrationEffect.DEFAULT_AMPLITUDE))
+            } else @Suppress("DEPRECATION") v.vibrate(ms.toLong())
+            a.done(id, true, "Vibrated for ${ms} ms.")
+        } catch (e: Exception) {
+            a.done(id, false, "Couldn't vibrate: ${e.message}")
+        }
+    }
+
+    private fun appInfo(id: String, o: JSONObject) {
+        val name = o.optString("name").trim()
+        val found = bestApp(id, name)
+        if (found == null) { a.done(id, false, "No installed app matches \"$name\"."); return }
+        val (label, pkg) = found
+        openNow(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$pkg")))
+        a.done(id, true, "Opened the App info page for $label.")
+    }
+
+    private fun batterySettings(id: String) {
+        openNow(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+        a.done(id, true, "Opened the battery optimization settings.")
+    }
+
+    private fun notifSettings(id: String) {
+        try {
+            openNow(Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS"))
+        } catch (e: Exception) {
+            openNow(Intent(Settings.ACTION_SETTINGS))
+        }
+        a.done(id, true, "Opened notification access settings. Switch on StonicX there and I can read your notifications.")
     }
 
     // ---------------------------------------------------------------- apps and alarms

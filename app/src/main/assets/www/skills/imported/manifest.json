@@ -1,0 +1,485 @@
+[
+  {
+    "id": "animate",
+    "name": "animate",
+    "description": "Build an animation from scratch, making the decisions in the order that determines whether it feels right — should it animate at all, what purpose, which tool, which properties, which curve and duration, how it interrupts, how it exits. Writes the implementation. Use when asked to animate something, add motion, make a component feel alive, or build a transition. For critiquing existing motion use review-animations; for auditing a whole codebase use improve-animations."
+  },
+  {
+    "id": "animate-expo",
+    "name": "animate-expo",
+    "description": "Build animations in React Native and Expo, making the decisions in the order that determines whether they feel right — should it animate, which thread it runs on, which properties, spring or timing, how the gesture hands off, how it degrades. Writes the implementation with Reanimated, Gesture Handler, Expo Router and expo-haptics. Use when animating anything in an Expo app, adding gestures, sheets, screen transitions, press feedback or haptics, or fixing motion that stutters on device. For web animation use `animate`."
+  },
+  {
+    "id": "animation-performance",
+    "name": "animation-performance",
+    "description": "Keep web animations inside the frame budget — animate composite-only properties, keep motion off the main thread when the page is busy, and find the cause when an animation drops frames. Use when an animation is janky, choppy, stutters, or drops frames; when choosing which property to animate; when deciding between CSS and JS animation on performance grounds; or when reaching for `will-change` or GPU layers. For choosing easing, duration, or whether to animate at all use animate; for reviewing motion as a whole use review-animations."
+  },
+  {
+    "id": "animation-vocabulary",
+    "name": "animation-vocabulary",
+    "description": "Reverse-lookup glossary that turns a vague description of a web animation or motion effect into its exact term (\"the bouncy thing when a popover opens\" → Pop in; \"the iOS rubber-band scroll\" → Rubber-banding). Use when the user asks \"what's it called when…\", or describes a motion effect without knowing its name and wants the right word to prompt an AI or designer with. For naming an effect, not designing or building one."
+  },
+  {
+    "id": "apple-design",
+    "name": "apple-design",
+    "description": "Apple's approach to interface design and fluid, physical motion, translated for the web. Use when building or reviewing gesture-driven UI, spring animations, drag/swipe/sheet interactions, momentum and interruptible transitions, translucent materials and depth, typography (optical sizing, tracking, leading), reduced-motion, or the design foundations (feedback, spatial consistency, restraint) behind Apple-style interfaces."
+  },
+  {
+    "id": "ask-emil",
+    "name": "ask-emil",
+    "description": "Ask which skill or flow fits your situation. A router over the skills in this repo."
+  },
+  {
+    "id": "ask-sonner",
+    "name": "ask-sonner",
+    "description": "Guide to Sonner, the React toast library — install and wire up the Toaster, pick the right toast() call, promise and loading toasts, updating, dismissing and persisting toasts, styling, theming and icons, positioning and multiple toasters. Use when working with Sonner or troubleshooting it — toasts that don't appear, appear twice, lose their styles, ignore Tailwind classes, sit behind a modal, or don't follow dark mode."
+  },
+  {
+    "id": "better-accessibility",
+    "name": "better-accessibility",
+    "description": "Reviews and fixes keyboard and focus behavior, ARIA, accessible names, forms, screen-reader announcements, motion and zoom against WCAG 2.2."
+  },
+  {
+    "id": "better-colors",
+    "name": "better-colors",
+    "description": "Builds and checks color systems by generating palettes, naming semantic tokens, converting between formats and measuring contrast."
+  },
+  {
+    "id": "better-interface",
+    "name": "better-interface",
+    "description": "Reviews a screen, flow or whole interface across accessibility, layout, writing, typography, color, UI polish and motion, and returns one ranked report."
+  },
+  {
+    "id": "better-layout",
+    "name": "better-layout",
+    "description": "Sets grouping, alignment, reading order, responsive structure and room for translated text, so a layout holds up when it is resized, translated or mirrored."
+  },
+  {
+    "id": "better-motion",
+    "name": "better-motion",
+    "description": "Decides what should animate and builds it, with exact values for duration, easing, scale and distance and recipes for enters, exits, icon swaps, shared layout animation and drag."
+  },
+  {
+    "id": "better-typography",
+    "name": "better-typography",
+    "description": "Sets and reviews how text renders, from the type scale and spacing to font features, wrapping, truncation and punctuation."
+  },
+  {
+    "id": "better-ui",
+    "name": "better-ui",
+    "description": "Polishes surfaces and icons with exact values for border radius, optical alignment, shadows and icon states."
+  },
+  {
+    "id": "better-writing",
+    "name": "better-writing",
+    "description": "Writes and reviews interface copy, from labels and errors to empty states and confirmations, so it matches the product's voice and tells people what to do next."
+  },
+  {
+    "id": "break-ui",
+    "name": "break-ui",
+    "description": "Try to break a piece of UI by feeding it worst-case data — long names, unbreakable emails, one-letter names, missing fields, huge counts, zero items, long labels, non-Latin text, emoji, extreme numbers — then render it behind a \"Demo data / Worst case\" toggle and report everything that broke, with the fix for each. Use when the user asks to stress-test, break, or find edge cases in a component or screen, or to \"try the worst case\". For visual design critique use emil-design-eng; for motion use review-animations."
+  },
+  {
+    "id": "call-secretary",
+    "name": "call-secretary",
+    "description": "Incoming phone call aane pe announce/pickup/reject aur call ke baad ka pura etiquette"
+  },
+  {
+    "id": "chatgpt-image-gen",
+    "name": "chatgpt-image-gen",
+    "description": "Jab user \"image bana do / AI se photo generate karo\" bole to ChatGPT app se sub-agent se image banwa ke download karna"
+  },
+  {
+    "id": "choreograph",
+    "name": "choreograph",
+    "description": "Coordinate several elements that animate together — decide what moves, in what order, how much they overlap, and what stays still — so a group reads as one intentional motion instead of a pile of separate animations. Use when building or fixing a staggered list, a hero entrance, a view swap inside a container, a multi-step flow, an element leaving while its siblings close the gap, a morph between rich states, or any interaction with several moving parts (icon + background + lines, panel + content, items flying into a target). Triggers on — stagger, sequence, choreography, \"one after another\", crossfade, AnimatePresence mode, hero entrance, multi-step, useAnimate, \"feels mechanical\", \"too much going on\", \"feels slow to open\"."
+  },
+  {
+    "id": "daily-briefing",
+    "name": "daily-briefing",
+    "description": "Subah \"good morning\" / \"din ka update do\" bole to phone ka pura ek-baar-me briefing dena"
+  },
+  {
+    "id": "egm-bootstrap",
+    "name": "egm-bootstrap",
+    "description": "Bootstrap directory README.md files across a repository subtree."
+  },
+  {
+    "id": "egm-brainstorm",
+    "name": "egm-brainstorm",
+    "description": "Interactive ideation and brainstorming skill for the Elephant & Goldfish Model (EGM). Helps turn half-baked concepts into structured hypotheses via clarifying questions, review, and iterative refinement. Produces an RFC summary for human review or more detailed design with egm-draft."
+  },
+  {
+    "id": "egm-draft",
+    "name": "egm-draft",
+    "description": "Drafts a design document section-by-section using the concepts brief from egm-brainstorm (or user notes). This is the second step in the Elephant-Goldfish (EGM) feature flow. Use when you are ready to write a design doc after aligning on requirements + solution."
+  },
+  {
+    "id": "egm-drift-report",
+    "name": "egm-drift-report",
+    "description": "Runs drift detection on all design documents to check for document and code consistency. Produces an actionable report with differences. Use when the user asks to detect drift or check for consistency across all design documents or READMEs in a directory."
+  },
+  {
+    "id": "egm-resolve",
+    "name": "egm-resolve",
+    "description": "The Elephant resolution skill. Ingests flat deficiency reports from concurrent Goldfish reviewers, applies automated fixes for PROPOSE FIX items via UI multiple-choice gates, and presents interactive negotiation/re-sync checkpoints."
+  },
+  {
+    "id": "egm-review",
+    "name": "egm-review",
+    "description": "Orchestrates the EGM Goldfish Review Protocol. Used as part of the EGM process to perform design document reviews. Executes five review phases: Initial Zoom Out Review, Comprehension Review, Design Critique, Intermediate Zoom Out Review, and Implementation Readiness."
+  },
+  {
+    "id": "egm-review-loop",
+    "name": "egm-review-loop",
+    "description": "Executes the Antagonistic-Review process from the Elephant-Goldfish Model (EGM) via an automated multi-agent review loop to audit documents against qualitative standards and structural templates, and automatically apply approved fixes. Use when reviewing design docs, READMEs, feature specifications, implementation plans, or verifying document completeness and tone."
+  },
+  {
+    "id": "emil-design-eng",
+    "name": "emil-design-eng",
+    "description": "Emil Kowalski's design-engineering philosophy for UI polish, component design, animation decisions, and the invisible details that make software feel great. Use when building or reviewing a UI component's interactions and polish (press and hover states, popover origin, tooltip timing, transitions vs keyframes, clip-path techniques, drag details) and no narrower skill fits."
+  },
+  {
+    "id": "find-animation-opportunities",
+    "name": "find-animation-opportunities",
+    "description": "Search a codebase or UI for places that don't animate but should, and reject everything that shouldn't. Read-only; it proposes motion with exact values, it does not implement it. Use when the user asks \"what could be animated here?\" or wants to \"make this feel more alive\". For fixing existing animations, use improve-animations or review-animations instead."
+  },
+  {
+    "id": "gestures",
+    "name": "gestures",
+    "description": "Build drag, swipe, and sheet interactions that track the finger 1:1 and stay interruptible. Use when building or fixing anything the user drags, swipes, flings, holds, or dismisses with a gesture — drawers, sheets, swipe-to-dismiss toasts and cards, drag-to-reorder, pull-to-refresh, hold-to-confirm — or when a gesture feels laggy, disconnected from the finger, jumps on release, or can't be caught mid-animation. Triggers on — gesture, drag, swipe, fling, sheet, snap points, Base UI Drawer, Vaul, Motion drag props, rubber-band, pull to refresh, hold to delete, touch-action, \"doesn't follow my finger\", \"jumps when I let go\", \"can't grab it mid-animation\"."
+  },
+  {
+    "id": "impeccable",
+    "name": "impeccable",
+    "description": "Use when the user wants to design, redesign, shape, critique, audit, polish, simplify, harden, animate, or otherwise improve a frontend interface: websites, landing pages, dashboards, product UI, components, forms, settings, onboarding, empty states, and native iOS or Android screens. Handles UX review, hierarchy, layout, typography, color, motion, UX copy, accessibility, responsive behavior, edge cases, and capturing or documenting design systems (DESIGN.md, tokens). Also for making bland UI bolder, loud UI quieter, or ambitious visual effects. Not for backend-only or non-UI tasks."
+  },
+  {
+    "id": "improve-animations",
+    "name": "improve-animations",
+    "description": "Survey a codebase's animation and motion code as a senior motion advisor, then produce a prioritized audit and self-contained implementation plans for other agents (or cheaper models) to execute. Read-only on source code — it plans improvements, it does not apply them. Use when the user asks to \"improve the animations\", \"audit the motion\", \"make this app feel better\", or wants a roadmap of animation fixes rather than a review of a single diff."
+  },
+  {
+    "id": "interface-review",
+    "name": "interface-review",
+    "description": "Reviews a branch, pull request or uncommitted change for the interface problems it introduced or regressed, across accessibility, layout, writing, typography, color, UI and motion."
+  },
+  {
+    "id": "learn-taste",
+    "name": "learn-taste",
+    "description": "Turn a session's design corrections into rules, with their why, in DESIGN.md, a project skill, or a lint check."
+  },
+  {
+    "id": "mobile-native",
+    "name": "mobile-native",
+    "description": "Make a web app feel native on a phone — the small CSS and meta-tag fixes that separate \"a website in a browser\" from something that feels installed. Covers sticky hover states, tap highlight flashes, the 100vh bug, inputs that zoom the page, laggy taps, pull-to-refresh hijacking scroll, content under the notch, long-press selecting button text, carousels that scroll the wrong way, mismatched status bars, and the rule that you test on real hardware. Use when a web app is being built for or reviewed on mobile, when something \"works in Chrome but feels wrong on my phone\", when building a PWA, a bottom sheet, a carousel, a full-screen layout, or any touch interaction. For motion itself use animate; for React Native use animate-expo."
+  },
+  {
+    "id": "music-dj",
+    "name": "music-dj",
+    "description": "Gaana/music/video bajane, control karne aur mood ke hisaab se DJ banne ka tarika"
+  },
+  {
+    "id": "openbot-copy",
+    "name": "openbot-copy",
+    "description": "The words and the voice for every piece of text a person reads in OpenBot — screen headings and descriptions, buttons, empty states, notices, chat cards, and the server's error and refusal messages that reach the browser. Holds the glossary (Bot, app, admin, OpenBot) and the style rules. Use when writing or changing any text that is shown to a person, naming a screen, a section, a button or a state, writing an error or refusal message, or reviewing a diff that adds user-facing strings under app/src or server/src. Don't use for text written for the model (tool descriptions, standing instructions, system prompts), for code comments, or for the docs under docs/."
+  },
+  {
+    "id": "openbot-data-access",
+    "name": "openbot-data-access",
+    "description": "Governs how the OpenBot browser app reads and writes server data — every request goes through `client` in app/src/lib/client.ts, every read is a queryOptions factory in app/src/lib/<entity>/queries.ts, every write is a mutationOptions factory in app/src/lib/<entity>/mutations.ts, and components consume them through useQuery/useMutation. Use when adding or changing a screen that loads server data, calling a /api/... endpoint from the browser, adding a query key, writing a create/update/delete flow, deciding where a fetch belongs, or reviewing a diff that contains the word fetch under app/src. Don't use for server-side route handlers under server/ (that is not browser code), for form validation schemas (those live in lib/<entity>/form.ts), for page layout and Item rows, or for the AG-UI stream itself, which the runtime carries rather than the client."
+  },
+  {
+    "id": "openbot-screen-layout",
+    "name": "openbot-screen-layout",
+    "description": "The default layout for every OpenBot configuration screen — PageShell and its prose/wide widths, PageSection and PageRows, Item row composition, the settings-row pattern where a summary and a chevron open a dialog, and the size and variant vocabulary. This is what a new screen looks like unless an instruction says otherwise. Use when adding or changing a screen under app/src/routes, adding a row to an admin or settings page, choosing a Button or Item size, picking between a bordered and a filled row, laying out a dialog, or reviewing a diff that adds max-w-*, a hand-drawn card, or a new spacing scale under app/src. Don't use for where the data comes from (that is openbot-data-access), for the gallery components under components/gallery that a Bot draws, for the chat and channel surfaces, or for editing the primitives under components/ui themselves."
+  },
+  {
+    "id": "phone-care",
+    "name": "phone-care",
+    "description": "Battery bachana, phone slow/garam hone pe care karna, settings sahi karna"
+  },
+  {
+    "id": "photo-share",
+    "name": "photo-share",
+    "description": "Photo/video khinch ke ya gallery se nikaal ke WhatsApp pe bhejne ka end-to-end flow"
+  },
+  {
+    "id": "pick-ui-library",
+    "name": "pick-ui-library",
+    "description": "Pick the library for a frontend task from a curated list — primitives, toasts, drawers, command menus, OTP, numbers, charts, virtualization, drag and drop, state, styling."
+  },
+  {
+    "id": "prototype",
+    "name": "prototype",
+    "description": "Build multiple genuinely different versions of a UI piece you describe, rendered behind a visual picker so you can flip through them live and promote the one that feels right."
+  },
+  {
+    "id": "remove-animations",
+    "name": "remove-animations",
+    "description": "Find the animations an interface doesn't need and remove them — motion on keyboard actions, high-frequency surfaces, functional data, and decoration with no purpose — then clean up what they leave behind. Edits code, but only to subtract; it never adds or retunes motion. Use when the user says the app \"feels slow\", \"has too much animation\", \"feels over-animated\", wants to \"tone down the motion\", or asks what animations to remove. For finding places that should animate, use find-animation-opportunities; for fixing animations that should stay, use improve-animations or review-animations."
+  },
+  {
+    "id": "review-animations",
+    "name": "review-animations",
+    "description": "Reviews animation and motion code against a high craft bar derived from Emil Kowalski's design engineering philosophy. Default to flagging; approval is earned."
+  },
+  {
+    "id": "study-focus",
+    "name": "study-focus",
+    "description": "Padhai/kaam ka focus session — DND, timer, distractions band, end pe recap"
+  },
+  {
+    "id": "tauri-signing",
+    "name": "agui-tauri-windows-signing",
+    "description": "Configure and troubleshoot Authenticode code signing for Tauri Windows builds (.exe / .msi) using the AG-UI organization's DigiCert code-signing certificate stored in Azure Key Vault (non-exportable RSA-HSM key), signed via AzureSignTool authenticated with GitHub OIDC. Covers tauri.conf.json signCommand wiring, the CI signing seam (mode gate: none | keyvault), the separation between Authenticode signing, Tauri updater (minisign) keys, and NuGet package author signing, plus the Azure/Entra access model — including what changes when the Tauri app lives in a DIFFERENT repository than the existing NuGet signing lane. USE FOR: adding Windows signing to a Tauri app, wiring the release workflow to the vault (same repo or cross-repo), debugging signature, login, permission, or SmartScreen failures, or answering \"which cert / which key / which tool / which access right signs what\"."
+  },
+  {
+    "id": "whatsapp-pro",
+    "name": "whatsapp-pro",
+    "description": "WhatsApp ka koi bhi kaam (message, reply, group, file, call) galti-free tarike se karna"
+  },
+  {
+    "id": "write-swift",
+    "name": "write-swift",
+    "description": "How to write modern Swift well — modeling with value types, Swift 6 data-race safety and approachable concurrency (@concurrent, main-actor-by-default, actors, task groups), protocols and generics (some vs any), API design, performance and ARC, Swift Testing, macros, and the modern language features agents don't know about yet. Use when writing, reviewing, or migrating Swift, or when a concurrency error, a hang, a data race, a retain cycle, or a performance problem needs fixing."
+  },
+  {
+    "id": "ponytail",
+    "name": "ponytail",
+    "description": "Lazy senior dev mode: the smallest change that fully solves the task, and a reply a busy human understands in one read. Use on any coding task (writing, fixing, refactoring, reviewing, choosing dependencies) and when the user says \"ponytail\", \"be lazy\", \"simplest solution\", \"yagni\", or complains about over-engineering or bloat. Levels: lite, full (default), ultra.",
+    "source": "DietrichGebert/ponytail",
+    "path": "skills/ponytail"
+  },
+  {
+    "id": "ponytail-audit",
+    "name": "ponytail-audit",
+    "description": "Quality audit of a whole repo: bugs, security holes, what breaks under real load, risky code without tests, slow paths, and what to delete, merge or split. Ranked, each finding explained in plain English. One-shot report, changes nothing. Use for \"audit this codebase\", \"review the whole repo\", \"find bloat\", \"what can I delete\", /ponytail-audit.",
+    "source": "DietrichGebert/ponytail",
+    "path": "skills/ponytail-audit"
+  },
+  {
+    "id": "ponytail-debt",
+    "name": "ponytail-debt",
+    "description": "List every `shortcut:` comment (and older `ponytail:` ones) as a debt ledger. One-shot report, changes nothing. Use for \"ponytail debt\", \"what did ponytail defer\", \"list the shortcuts\", /ponytail-debt.",
+    "source": "DietrichGebert/ponytail",
+    "path": "skills/ponytail-debt"
+  },
+  {
+    "id": "ponytail-gain",
+    "name": "ponytail-gain",
+    "description": "Show ponytail's measured savings (code, cost, speed) from the benchmark. One-shot display. Use for /ponytail-gain, \"what does ponytail save\", \"ponytail impact\".",
+    "source": "DietrichGebert/ponytail",
+    "path": "skills/ponytail-gain"
+  },
+  {
+    "id": "ponytail-help",
+    "name": "ponytail-help",
+    "description": "Quick reference for ponytail levels, skills and commands. One-shot display. Use for /ponytail-help, \"ponytail help\", \"how do I use ponytail\".",
+    "source": "DietrichGebert/ponytail",
+    "path": "skills/ponytail-help"
+  },
+  {
+    "id": "ponytail-review",
+    "name": "ponytail-review",
+    "description": "Quality review of a change: is the logic right, is it safe, does it hold under real load, is risky code tested, is it fast enough, and is every line needed. Reads the connected code, not only the diff. Each finding is explained in plain English. Use for \"review this\", \"code review\", \"review the last commit\", \"review my PR\", \"is this over-engineered\", /ponytail-review.",
+    "source": "DietrichGebert/ponytail",
+    "path": "skills/ponytail-review"
+  },
+  {
+    "id": "hallmark",
+    "name": "hallmark",
+    "description": "Design skill for websites and new pages that look designed, not generated. Use when the user asks to build or design something new, or names Hallmark. Never use it on an existing design unless the user names Hallmark, as in `/hallmark redesign <path>`.",
+    "source": "Nutlope/hallmark",
+    "path": "skills/hallmark"
+  },
+  {
+    "id": "impeccable-deep",
+    "name": "impeccable",
+    "description": "Use when the user wants to design, redesign, shape, critique, audit, polish, simplify, harden, animate, or otherwise improve a frontend interface: websites, landing pages, dashboards, product UI, components, forms, settings, onboarding, empty states, and native iOS or Android screens. Handles UX review, hierarchy, layout, typography, color, motion, UX copy, accessibility, responsive behavior, edge cases, and capturing or documenting design systems (DESIGN.md, tokens). Also for making bland UI bolder, loud UI quieter, or ambitious visual effects. Not for backend-only or non-UI tasks.",
+    "source": "pbakaus/impeccable",
+    "path": ".agent/skills/impeccable"
+  },
+  {
+    "id": "uiux-banner-design",
+    "name": "banner-design",
+    "description": "Design banners for social media, ads, website heroes, creative assets, and print. Multiple art direction options with optional generated or supplied visuals. Actions: design, create, generate banner. Platforms: Facebook, Twitter/X, LinkedIn, YouTube, Instagram, Google Display, website hero, print. Styles: minimalist, gradient, bold typography, photo-based, illustrated, geometric, retro, glassmorphism, 3D, neon, duotone, editorial, collage.",
+    "source": "nextlevelbuilder/ui-ux-pro-max-skill",
+    "path": ".claude/skills/banner-design"
+  },
+  {
+    "id": "uiux-brand",
+    "name": "brand",
+    "description": "Brand voice, visual identity, messaging frameworks, asset management, brand consistency. Activate for branded content, tone of voice, marketing assets, brand compliance, style guides.",
+    "source": "nextlevelbuilder/ui-ux-pro-max-skill",
+    "path": ".claude/skills/brand"
+  },
+  {
+    "id": "uiux-design-system",
+    "name": "design-system",
+    "description": "Token architecture, component specifications, and slide generation. Three-layer tokens (primitive→semantic→component), CSS variables, spacing/typography scales, component specs, strategic slide creation. Use for design tokens, systematic design, brand-compliant presentations.",
+    "source": "nextlevelbuilder/ui-ux-pro-max-skill",
+    "path": ".claude/skills/design-system"
+  },
+  {
+    "id": "uiux-design",
+    "name": "design",
+    "description": "Comprehensive design skill: brand identity, design tokens, UI styling, logo generation (55 styles, Gemini, Atlas Cloud, MuAPI, or UberLLM AI), corporate identity program (50 deliverables, CIP mockups), HTML presentations (Chart.js), banner design (22 styles, social/ads/web/print), icon design (15 styles, SVG, Gemini 3.1 Pro), social photos (HTML→screenshot, multi-platform). Actions: design logo, create CIP, generate mockups, build slides, design banner, generate icon, create social photos, social media images, brand identity, design system. Platforms: Facebook, Twitter, LinkedIn, YouTube, Instagram, Pinterest, TikTok, Threads, Google Ads.",
+    "source": "nextlevelbuilder/ui-ux-pro-max-skill",
+    "path": ".claude/skills/design"
+  },
+  {
+    "id": "uiux-slides",
+    "name": "slides",
+    "description": "Create strategic HTML presentations with Chart.js, design tokens, responsive layouts, copywriting formulas, and contextual slide strategies.",
+    "source": "nextlevelbuilder/ui-ux-pro-max-skill",
+    "path": ".claude/skills/slides"
+  },
+  {
+    "id": "uiux-ui-styling",
+    "name": "ui-styling",
+    "description": "Create beautiful, accessible user interfaces with shadcn/ui components (built on Radix UI + Tailwind), Tailwind CSS utility-first styling, and canvas-based visual designs. Use when building user interfaces, implementing design systems, creating responsive layouts, adding accessible components (dialogs, dropdowns, forms, tables), customizing themes and colors, implementing dark mode, generating visual designs and posters, or establishing consistent styling patterns across applications.",
+    "source": "nextlevelbuilder/ui-ux-pro-max-skill",
+    "path": ".claude/skills/ui-styling"
+  },
+  {
+    "id": "uiux-ui-ux-pro-max",
+    "name": "ui-ux-pro-max",
+    "description": "UI/UX design intelligence for web, mobile, and desktop. This skill should be used when designing, building, reviewing, or fixing interfaces, including pages, components, design systems, accessibility, interaction, responsive layout, typography, color, charts, and stack-specific UI implementation. Searchable local data: 80 searchable styles (51 active), 194 product palettes and reasoning profiles, 74 font pairings, 141 UX guidelines, 105 icons, 20 GSAP presets, 25 chart types, and 23 stacks.",
+    "source": "nextlevelbuilder/ui-ux-pro-max-skill",
+    "path": ".claude/skills/ui-ux-pro-max"
+  },
+  {
+    "id": "diagram-design",
+    "name": "diagram-design",
+    "description": "Create branded architecture, architecture delta, IT current-state, flowchart, sequence, state machine, ER/data model, steps, timeline, git graph, swimlane, quadrant, radar/spider, polar chart (polar/radial lollipop), loop/flywheel, nested, tree, org chart, layer stack, exploded axonometric, axonometric plan, Venn, pyramid/funnel, treemap and marimekko, unit grid, heatmap, bar and dumbbell, waterfall, line (slopegraph, ridgeline, streamgraph, bump), Gantt and scatter charts (bubble, beeswarm, box plot), high-level, process, medallion, data flow, DP integration, DP security matrix, Sankey, fishbone, Wardley map, kanban, user journey, service blueprint, deployment, dependency graph (arc diagram), UML class, story map, database schema, SBGN, requirement traceability, event modeling, schedule network, packet structure, or procedure chart diagrams as HTML/SVG/PNG, with .drawio, Mermaid, .excalidraw, and PlantUML import, plus lifecycle phase maps, block decomposition trees, and onboarding guidance.",
+    "source": "cathrynlavery/diagram-design",
+    "path": "skills/diagram-design"
+  },
+  {
+    "id": "scrapling",
+    "name": "scrapling-official",
+    "description": "Scrape web pages using Scrapling with HTTP requests, stealth browsers, JavaScript rendering, browser actions, API response capture, concurrent spiders, and adaptive parsing. Use when asked to scrape, crawl, or extract data from websites; web_fetch fails; the site has anti-bot protections; write Python code to scrape/crawl; or write spiders.",
+    "source": "D4Vinci/Scrapling",
+    "path": "agent-skill/Scrapling-Skill"
+  },
+  {
+    "id": "onyx-docs-writing",
+    "name": "docs-writing",
+    "description": "Write, rewrite, audit, or review a page of the Onyx customer docs (the Mintlify site in `documentation/`). Use for new pages, release refreshes, screenshot updates, connector and provider guides, API guides, docs edits in a feature PR, and docs quality reviews. Covers audience, source-of-truth checks against the onyx repo, ASD-STE100 prose rules, Mintlify page patterns, screenshot capture, and the checks to run before a PR.",
+    "source": "onyx-dot-app/onyx",
+    "path": ".agents/skills/docs-writing"
+  },
+  {
+    "id": "onyx-feature-map",
+    "name": "feature-map",
+    "description": "Use the Onyx feature map (.agents/feature-map/) to learn what a product surface does, the code behind it, and what a change can break. Use it before changing a feature, when reviewing a diff or PR, and when asked what a feature does or how parts connect.",
+    "source": "onyx-dot-app/onyx",
+    "path": ".agents/skills/feature-map"
+  },
+  {
+    "id": "onyx-merge-dependabot-prs",
+    "name": "merge-dependabot-prs",
+    "description": "Triages and lands a batch of open Dependabot PRs in the Onyx repo, where main is gated exclusively by GitHub's merge queue: approves and enqueues green PRs, closes superseded duplicates, fixes mechanical CI failures (stale backend/requirements exports, stale bun.lock), tells real regressions apart from pre-existing breakage and flakes, and tracks every PR through to merge. Use when the user asks to merge, clean up, clear out, or land Dependabot (or similar bot-authored) PRs.",
+    "source": "onyx-dot-app/onyx",
+    "path": ".agents/skills/merge-dependabot-prs"
+  },
+  {
+    "id": "onyx-onyx-cli",
+    "name": "onyx-cli",
+    "description": "Query the Onyx knowledge base using the onyx-cli command. Use when the user wants to search company documents, ask questions about internal knowledge, query connected data sources, or look up information stored in Onyx.",
+    "source": "onyx-dot-app/onyx",
+    "path": ".agents/skills/onyx-cli"
+  },
+  {
+    "id": "onyx-onyx-craft-dev",
+    "name": "onyx-craft-dev",
+    "description": "Start, debug, refresh images, run migrations, and clean up the local sandbox Kubernetes environment with kind, Telepresence, and Make. Use for pod and Firecracker sandbox development; use the Compose guide when testing the Docker sandbox backend.",
+    "source": "onyx-dot-app/onyx",
+    "path": ".agents/skills/onyx-craft-dev"
+  },
+  {
+    "id": "onyx-onyx-dev-stack",
+    "name": "onyx-dev-stack",
+    "description": "Start, inspect, restart, or stop an Onyx development stack with ODS. Prefer frontend-only previews for frontend-only diffs, shared infrastructure for ordinary work, and explicit isolation for independent datasets. Do not use for Kubernetes development.",
+    "source": "onyx-dot-app/onyx",
+    "path": ".agents/skills/onyx-dev-stack"
+  },
+  {
+    "id": "onyx-playwright",
+    "name": "playwright-e2e-tests",
+    "description": "Write and maintain Playwright end-to-end tests for the Onyx application. Use when creating new E2E tests, debugging test failures, adding test coverage, or when the user mentions Playwright, E2E tests, or browser testing.",
+    "source": "onyx-dot-app/onyx",
+    "path": ".agents/skills/playwright"
+  },
+  {
+    "id": "onyx-greptile-check-pr",
+    "name": "check-pr",
+    "description": "Checks a GitHub, GitLab, or Perforce (p4) pull request (or merge request, or shelved changelist) for unresolved review comments, failing status checks, and incomplete PR descriptions. Waits for pending checks to complete, categorizes issues as actionable or informational, and optionally fixes and resolves them. Use when the user wants to check a PR/MR/CL, address review feedback, or prepare a change for submission.",
+    "source": "onyx-dot-app/onyx",
+    "path": ".agents/skills/greptile/skills/check-pr"
+  },
+  {
+    "id": "onyx-greptile-cli-review",
+    "name": "cli-review",
+    "description": "Runs a Greptile CLI review for the current local branch, installing or authenticating the CLI when needed, then summarizes JSON findings for the user. Use when the user wants Greptile feedback before opening a PR, outside a hosted PR review flow, or directly from a local checkout.",
+    "source": "onyx-dot-app/onyx",
+    "path": ".agents/skills/greptile/skills/cli-review"
+  },
+  {
+    "id": "onyx-greptile-greploop",
+    "name": "greploop",
+    "description": "Iteratively improves a PR (GitHub), MR (GitLab), or shelved changelist (Perforce) until Greptile gives it a 5/5 confidence score with zero unresolved comments. Triggers Greptile review, fixes all actionable comments, pushes/re-shelves, re-triggers review, and repeats. Use when the user wants to fully optimize a PR/MR/CL against Greptile's code review standards.",
+    "source": "onyx-dot-app/onyx",
+    "path": ".agents/skills/greptile/skills/greploop"
+  },
+  {
+    "id": "onyx-greptile-login",
+    "name": "login",
+    "description": "Sign the Greptile CLI in to your Greptile account",
+    "source": "onyx-dot-app/onyx",
+    "path": ".agents/skills/greptile/plugins/greptile/skills/login"
+  },
+  {
+    "id": "onyx-greptile-review",
+    "name": "review",
+    "description": "Review the current branch with Greptile",
+    "source": "onyx-dot-app/onyx",
+    "path": ".agents/skills/greptile/plugins/greptile/skills/review"
+  },
+  {
+    "id": "onyx-browser",
+    "name": "browser",
+    "description": "Core browser usage guide. Read this before running any browser commands. Covers the snapshot-and-ref workflow, navigating pages, interacting with elements (click, fill, type, select), extracting text and data, taking screenshots, managing tabs, handling forms and auth, waiting for content, running multiple browser sessions in parallel, and troubleshooting common failures. Use when the user asks to interact with a website, fill a form, click something, extract data, take a screenshot, log into a site, test a web app, or automate any browser task.",
+    "source": "onyx-dot-app/onyx",
+    "path": "backend/onyx/skills/builtin/browser"
+  },
+  {
+    "id": "onyx-image-generation",
+    "name": "image-generation",
+    "description": "Generate or edit raster images (photos, illustrations, textures, sprites, mockups, logos, infographics) using the workspace's configured image-generation provider via `onyx-cli image`. Use when the task should produce a brand-new bitmap image, transform an existing image, or derive variants from references — not when the output is better as code-native SVG/vector or built directly in HTML/CSS/canvas. If no image provider is configured, tell the user to set one up at /admin/configuration/image-generation.",
+    "source": "onyx-dot-app/onyx",
+    "path": "backend/onyx/skills/builtin/image-generation"
+  },
+  {
+    "id": "onyx-pptx",
+    "name": "pptx",
+    "description": "Use this skill any time a .pptx file is involved in any way — as input, output, or both. This includes: creating slide decks, pitch decks, or presentations; reading, parsing, or extracting text from any .pptx file (even if the extracted content will be used elsewhere, like in an email or summary); editing, modifying, or updating existing presentations; combining or splitting slide files; working with templates, layouts, speaker notes, or comments. Trigger whenever the user mentions \\\"deck,\\\" \\\"slides,\\\" \\\"presentation,\\\" or references a .pptx filename, regardless of what they plan to do with the content afterward. If a .pptx file needs to be opened, created, or touched, use this skill.",
+    "source": "onyx-dot-app/onyx",
+    "path": "backend/onyx/skills/builtin/pptx"
+  },
+  {
+    "id": "onyx-onyx",
+    "name": "onyx",
+    "description": "Onyx is the source of truth for the user's company knowledge. Use for any question about the user's organization, team, customers, projects, internal docs, tickets, chats or code history, and whenever Onyx results arrive with a prompt.",
+    "source": "onyx-dot-app/onyx",
+    "path": "extensions/agent-plugin/skills/onyx"
+  },
+  {
+    "id": "last30days",
+    "name": "last30days",
+    "description": "Research the last 30 days; doctor diagnoses broken sources.",
+    "source": "mvanhorn/last30days-skill",
+    "path": "skills/last30days"
+  }
+]

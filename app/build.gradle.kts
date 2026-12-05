@@ -1,23 +1,45 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
 }
 
+val keystoreProps = Properties().apply {
+    val f = rootProject.file("keystore.properties")
+    if (f.exists()) f.inputStream().use { load(it) }
+}
+
 android {
     namespace = "com.mrsudarshan.jarvis"
-    compileSdk = 34
+    compileSdk = 35
 
     defaultConfig {
         applicationId = "com.mrsudarshan.jarvis"
         minSdk = 24
         targetSdk = 34
-        versionCode = 5
-        versionName = "1.4"
+        versionCode = 17
+        versionName = "1.17"
+    }
+
+    val stableStore = rootProject.file(keystoreProps.getProperty("storeFile", "signing/jarvis-stable.jks"))
+
+    signingConfigs {
+        create("stable") {
+            storeFile = stableStore
+            storePassword = keystoreProps.getProperty("storePassword", "android")
+            keyAlias = keystoreProps.getProperty("keyAlias", "androiddebugkey")
+            keyPassword = keystoreProps.getProperty("keyPassword", "android")
+        }
     }
 
     buildTypes {
+        debug {
+            if (stableStore.exists()) signingConfig = signingConfigs.getByName("stable")
+        }
         release {
             isMinifyEnabled = false
+            if (stableStore.exists()) signingConfig = signingConfigs.getByName("stable")
         }
     }
     compileOptions {

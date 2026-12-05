@@ -3,50 +3,111 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<title>Jarvis</title>
+<title>StonicX</title>
 <link rel="stylesheet" href="css/shell.css">
+<link rel="stylesheet" href="css/theme.css">
 </head>
 <body>
 <div id="stage"><iframe id="face" allow="autoplay; microphone" title="face"></iframe></div>
 <div id="hit"></div>
 
+<div id="storyTap" role="button" tabindex="0" aria-label="Tap to speak">
+  <span id="storyText" hidden></span>
+</div>
 <div id="caption"></div>
 <div id="toast"></div>
 
-<div id="bar">
-  <button id="kbBtn" class="rb" data-i18n-title="kbTitle" title="Type to talk" aria-label="keyboard">
-    <svg viewBox="0 0 24 24"><rect x="2.5" y="6" width="19" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/></svg>
-  </button>
-  <button id="micBtn" class="rb big" data-i18n-title="micTitle" title="Speak" aria-label="microphone">
-    <svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg>
-  </button>
-</div>
+<button id="kbBtn" data-i18n-title="kbTitle" title="Type to talk" aria-label="keyboard">
+  <svg viewBox="0 0 24 24"><rect x="2.5" y="6" width="19" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/></svg>
+</button>
 <form id="typebar" hidden>
   <input id="typeIn" type="text" autocomplete="off" data-i18n-ph="typePh" placeholder="Type here…">
   <button type="submit" id="typeGo" data-i18n="send">Send</button>
 </form>
 
+<button id="toolsBtn" title="Tools" aria-label="tools"><svg viewBox="0 0 24 24"><path d="M14.5 6.5a3.5 3.5 0 0 0-4.8 4.5L4 16.7V20h3.3l5.7-5.7a3.5 3.5 0 0 0 4.5-4.8l-2.3 2.3-2.1-.5-.5-2.1z"/></svg></button>
+<button id="termBtn" title="Terminal" aria-label="terminal">&gt;_</button>
 <button id="gear" title="Settings" aria-label="settings">
   <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M18.7 5.3l-2.1 2.1M7.4 16.6l-2.1 2.1"/><circle cx="12" cy="12" r="6.6"/></svg>
 </button>
+<button id="handsBtn" data-i18n-title="handsTitle" title="Hands" aria-label="barehands">
+  <svg viewBox="0 0 24 24"><path d="M7 12V6.5a1.5 1.5 0 0 1 3 0V11m0-6.5a1.5 1.5 0 0 1 3 0V11m0-5a1.5 1.5 0 0 1 3 0v5m0-2.5a1.5 1.5 0 0 1 3 0V15a6 6 0 0 1-6 6h-1.6a5 5 0 0 1-3.8-1.8L4.4 15a1.6 1.6 0 0 1 2.3-2.2L9 15"/></svg>
+</button>
+
+<div id="handsOv" hidden>
+  <iframe id="handsFrame" allow="camera; microphone; autoplay" title="barehands"></iframe>
+  <button id="handsTouch" data-i18n="handsTouch" data-i18n-title="handsTouchTitle" title="Touch">TOUCH</button>
+  <button id="handsClose" aria-label="close hands">✕</button>
+</div>
+
+<button id="chatBtn" data-i18n-title="chatOpen" title="Chat" aria-label="chat">
+  <svg viewBox="0 0 24 24"><path d="M4 5.5h16v11H9l-5 4z"/><path d="M8 9.5h8M8 13h5"/></svg>
+</button>
+
+<nav id="appNav" aria-label="StonicX">
+  <button type="button" class="navBtn" data-nav="brain" data-i18n-title="navBrain" title="Brain" aria-label="Brain">
+    <svg viewBox="0 0 24 24"><path d="M9.5 4.5A3 3 0 0 0 6.6 7a3 3 0 0 0-1.9 4.9A3.2 3.2 0 0 0 6 17.4a3 3 0 0 0 3.5 2.1V4.5z"/><path d="M14.5 4.5A3 3 0 0 1 17.4 7a3 3 0 0 1 1.9 4.9 3.2 3.2 0 0 1-1.3 5.5 3 3 0 0 1-3.5 2.1V4.5z"/><path d="M9.5 9.5H8M9.5 14H8.2M14.5 9.5H16M14.5 14h1.3"/></svg>
+  </button>
+  <button type="button" class="navBtn" data-nav="build" data-i18n-title="navBuild" title="Build" aria-label="Build">
+    <svg viewBox="0 0 24 24"><path d="M8 8l-4 4 4 4M16 8l4 4-4 4M13.5 5.5l-3 13"/></svg>
+  </button>
+</nav>
+
+<div id="chatPage" hidden>
+  <div id="chatHead">
+    <div id="chatTitle" data-i18n="chatTitle">CHAT</div>
+    <div id="chatSub"></div>
+    <button id="chatArtifactBtn" title="Artifact live preview">▣</button>
+    <button id="chatCopy" data-i18n-title="chatCopyTitle" title="Copy last reply">⧉</button>
+    <button id="chatClear" data-i18n-title="chatClearTitle" title="Clear chat">⌫</button>
+    <button id="chatClose" aria-label="close chat">✕</button>
+  </div>
+  <div id="chatList"></div>
+  <div id="chatTray" hidden></div>
+  <form id="chatForm">
+    <button type="button" id="chatPlus" data-i18n-title="attTitle" title="Attach">+</button>
+    <textarea id="chatIn" rows="1" data-i18n-ph="chatPh" placeholder="Message StonicX…"></textarea>
+    <button type="submit" id="chatSend" data-i18n="send">Send</button>
+  </form>
+  <div id="chatMenu" hidden>
+    <button type="button" data-k="camera" data-i18n="attCamera">Camera</button>
+    <button type="button" data-k="image" data-i18n="attPhoto">Picture</button>
+    <button type="button" data-k="file" data-i18n="attFile">File</button>
+  </div>
+</div>
 
 <div id="panel" hidden>
   <div id="phead">
     <div id="ptitle" data-i18n="settings">SETTINGS</div>
     <div id="tabs">
-      <button data-tab="face" class="on" data-i18n="tabFace">Face</button>
-      <button data-tab="brain" data-i18n="tabBrain">Brain</button>
+      <button data-tab="home" class="on" data-i18n="tabHome">Home</button>
+      <button data-tab="brain" data-i18n="navBrain">Brain</button>
+      <button data-tab="build" data-i18n="navBuild">Build</button>
+      <button data-tab="tools" data-i18n="navTools">Tools</button>
       <button data-tab="voice" data-i18n="tabVoice">Voice</button>
       <button data-tab="lang" data-i18n="tabLang">Language</button>
       <button data-tab="phone" data-i18n="tabPhone">Phone</button>
-      <button data-tab="build" data-i18n="tabBuild">Builder</button>
-      <button data-tab="tools" data-i18n="tabTools">Tools</button>
       <button data-tab="memory" data-i18n="tabMemory">Memory</button>
       <button data-tab="log" data-i18n="tabLog">Log</button>
+      <button data-tab="face" data-i18n="tabFace">Face</button>
     </div>
     <button id="pclose" aria-label="close">✕</button>
   </div>
   <div id="pbody"></div>
+</div>
+
+<div id="termPage" hidden>
+  <div id="termHead">
+    <div id="termTitle">TERMINAL</div>
+    <div id="termSub"></div>
+    <button id="termClose" aria-label="close terminal">✕</button>
+  </div>
+  <div id="termBody"></div>
+</div>
+
+<div id="codePreview" hidden>
+  <iframe id="codePreviewFrame" title="code preview" allow="camera; microphone; autoplay"></iframe>
+  <button id="codePreviewClose" aria-label="close preview">✕</button>
 </div>
 
 <div id="picker" hidden>
@@ -60,31 +121,41 @@
 </div>
 
 <script src="config.local.js"></script>
-<script src="js/util.js"></script>
-<script src="js/i18n.js"></script>
+<script src="js/core/util.js"></script>
+<script src="js/core/i18n.js"></script>
 <script src="js/lang/en.js"></script>
 <script src="js/lang/hi.js"></script>
-<script src="js/settings.js"></script>
-<script src="js/bus.js"></script>
-<script src="js/vault.js"></script>
-<script src="js/persona.js"></script>
-<script src="js/brain.js"></script>
-<script src="js/speech.js"></script>
-<script src="js/registry.js"></script>
-<script src="js/phone.js"></script>
-<script src="js/phone2.js"></script>
-<script src="js/proj.js"></script>
-<script src="js/builder.js"></script>
-<script src="js/gh.js"></script>
-<script src="js/builder-ui.js"></script>
-<script src="js/screen.js"></script>
-<script src="js/web.js"></script>
-<script src="js/ghtools.js"></script>
-<script src="js/tools-init.js"></script>
-<script src="js/tools-ui.js"></script>
-<script src="js/live.js"></script>
-<script src="js/ui.js"></script>
-<script src="js/app.js"></script>
+<script src="js/core/settings.js"></script>
+<script src="js/core/bus.js"></script>
+<script src="js/core/vault.js"></script>
+<script src="js/core/persona.js"></script>
+<script src="js/ai/brain.js"></script>
+<script src="js/voice/speech.js"></script>
+<script src="js/core/registry.js"></script>
+<script src="js/device/phone.js"></script>
+<script src="js/device/phone2.js"></script>
+<script src="js/build/proj.js"></script>
+<script src="js/build/builder.js"></script>
+<script src="js/build/gh.js"></script>
+<script src="js/ui/builder-ui.js"></script>
+<script src="js/build/code.js"></script>
+<script src="js/build/terminal.js"></script>
+<script src="js/build/saf.js"></script>
+<script src="js/build/projects.js"></script>
+<script src="js/build/artifact.js"></script>
+<script src="js/device/screen.js"></script>
+<script src="js/device/web.js"></script>
+<script src="js/build/ghtools.js"></script>
+<script src="js/device/tools-init.js"></script>
+<script src="js/device/skills.js"></script>
+<script src="js/device/selftest.js"></script>
+<script src="js/ui/tools-ui.js"></script>
+<script src="js/voice/live.js"></script>
+<script src="js/ui/attach.js"></script>
+<script src="js/ui/chat.js"></script>
+<script src="js/voice/wake.js"></script>
+<script src="js/ui/ui.js"></script>
+<script src="js/core/app.js"></script>
 <script>
 "use strict";
 window.addEventListener("load", async function () {
