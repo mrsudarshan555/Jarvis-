@@ -3,9 +3,9 @@
 The StonicX circuit-board agent, running entirely on an Android phone: no PC, no server, no Claude Code.
 
 - **Face:** the original [ai-visualizer](https://github.com/jaredrhod/ai-visualizer) faces (board, radial, rain, neural), unchanged, inside a WebView. Pick one in the corner Settings (default: The Circuit Board).
-- **Brain:** does all the thinking. Any OpenAI-compatible API; OpenRouter, Groq, OpenAI, Gemini and a custom base URL are in Settings, and **several providers can be connected at once**: if one fails, the next takes over automatically. Model picker included.
+- **Brain:** any OpenAI-compatible API. OpenRouter is preset; Groq, OpenAI, Gemini and a custom base URL are in Settings. Model picker included.
 - **Memory:** a plain Markdown vault (the original StonicX `CLAUDE.md` personality + ai-memory-vault layout). The model reads and writes notes through tools.
-- **Voice:** Gemini only listens and speaks; the Brain answers. Without the Live session it falls back to Android speech recognition (Hindi/English) and speaks with **Gemini voices** (male Charon by default, 30 voices to choose from in Settings -> Voice; needs a Google AI Studio key, falls back to the phone's own voice).
+- **Voice:** Android speech recognition (Hindi/English). StonicX speaks with **Gemini voices** (male Charon by default, 30 voices to choose from in Settings -> Voice; needs a Google AI Studio key, falls back to the phone's own voice).
 - **Language:** the app is English by default; Settings -> Language switches it (English, Hindi). A new language is one file in `www/js/lang/`.
 - **Phone actions:** call, SMS, alarm, timer, torch, open app, volume. The model gets them as tools; `MainActivity.kt` asks for the permissions the first time they are needed. Calls and app launches start right after StonicX finishes speaking; SMS asks for an on-screen confirmation (can be turned off in Settings -> Phone).
 
@@ -30,7 +30,3 @@ The OpenRouter key goes in the repository secret `KEY_` (Settings -> Secrets and
 ## Licenses
 
 AGPL-3.0, following the upstream projects ai-visualizer, backtalk and ai-memory-vault by Jared Rhodenizer (see `LICENSE-ai-visualizer`). The faces in `app/src/main/assets/www/viz` are the originals plus one `<script src="../../shim.js">` line per face.
-
-## Project layout
-
-See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).

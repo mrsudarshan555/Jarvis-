@@ -9,7 +9,10 @@ import android.content.Context
 import android.content.ContentValues
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.pm.ShortcutInfo
+import android.content.pm.ShortcutManager
 import android.graphics.Color
+import android.graphics.drawable.Icon
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
 import android.media.AudioAttributes
@@ -22,6 +25,7 @@ import android.os.Environment
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.util.Base64
 import android.provider.AlarmClock
 import android.provider.ContactsContract
 import android.provider.ContactsContract.CommonDataKinds.Phone
@@ -91,9 +95,16 @@ class MainActivity : Activity() {
     private var pendingShare: String? = null
     private var sharedFlushed = false
     private var pendingOverlay: String? = null
+    private var pendingShortcut: String? = null
+    private var pendingDraw: String? = null
+
+    // true while StonicX itself is on screen; the draw tool uses it to decide between the in-app board and the board over another app
+    @Volatile
+    private var inForeground = false
 
     // Gemini Live voice (service owns the session; this sink forwards its events to the page)
     private var pendingLiveCfg: LiveConfig? = null
+    private var pendingCamFront = true
     private var termuxCb: String? = null
     private var termuxLast: Long = 0L
     private val liveSink = object : LiveSink {
@@ -118,6 +129,7 @@ class MainActivity : Activity() {
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        ShareBus.listener = { kind, on -> js("onShareState(${q(kind)},$on)") }
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         if (Build.VERSION.SDK_INT >= 28) {
             val lp = window.attributes
@@ -134,6 +146,10 @@ class MainActivity : Activity() {
         web = WebView(this)
         web.setBackgroundColor(Color.BLACK)
         setContentView(web)
+        // events from the board shown over another app (quiz answered, list ticked) go to the same page handler as the in-app board
+        JarvisAccessibilityService.boardEventSink = { ev ->
+            web.post { try { web.evaluateJavascript("try{window.postMessage(" + ev + ",'*')}catch(e){}", null) } catch (e: Exception) { } }
+        }
 
         val s = web.settings
         s.javaScriptEnabled = true
@@ -162,6 +178,10 @@ class MainActivity : Activity() {
                 pageReady = true
                 flushShare()
                 handleOverlayCmd(pendingOverlay)
+                dispatchShortcut(pendingShortcut)
+                pendingShortcut = null
+                dispatchDraw(pendingDraw)
+                pendingDraw = null
             }
         }
         web.webChromeClient = object : WebChromeClient() {
@@ -210,6 +230,9 @@ class MainActivity : Activity() {
         // ask for everything once, in one go, the first time the app runs
         autoAskAllPermissions()
         handleShareIntent(intent)
+        handleShortcut(intent)
+        handleDrawIntent(intent)
+        installShortcuts()
 
         web.loadUrl("https://appassets.androidplatform.net/assets/www/index.html")
         hideSystemUi()
@@ -272,6 +295,73 @@ class MainActivity : Activity() {
         if (intent != null) {
             setIntent(intent)
             handleShareIntent(intent)
+            handleShortcut(intent)
+            handleDrawIntent(intent)
+        }
+    }
+
+    private fun handleDrawIntent(intent: Intent?) {
+        val path = intent?.getStringExtra("draw_image") ?: return
+        intent.removeExtra("draw_image")
+        if (path.isBlank()) return
+        if (!pageReady) { pendingDraw = path; return }
+        dispatchDraw(path)
+    }
+
+    private fun dispatchDraw(path: String?) {
+        if (path.isNullOrBlank()) return
+        val js = "try{if(J.roamies&&J.roamies.explainDraw)J.roamies.explainDraw(" + q(path) + ")}catch(e){}"
+        web.post { try { web.evaluateJavascript(js, null) } catch (e: Exception) {} }
+    }
+
+    // ---- launcher shortcuts (Circle, Ask, Focus, Orb, Hide)
+
+    private fun handleShortcut(intent: Intent?) {
+        val action = intent?.getStringExtra("shortcut_action") ?: return
+        if (!pageReady) { pendingShortcut = action; return }
+        dispatchShortcut(action)
+    }
+
+    private fun dispatchShortcut(action: String?) {
+        if (action.isNullOrBlank()) return
+        val js = when (action) {
+            "circle" -> "try{if(J.roamies)J.roamies.quickCircle()}catch(e){}"
+            "ask" -> "try{if(J.app)J.app.tapMic()}catch(e){}"
+            "focus" -> "try{if(J.roamies)J.roamies.quickFocus(25)}catch(e){}"
+            "weather" -> "try{if(J.roamies)J.roamies.quickWeather('Miami, Florida')}catch(e){}"
+            "orb" -> "try{if(J.ui)J.ui.overlayToggle()}catch(e){}"
+            "hide" -> "try{if(AndroidBridge&&AndroidBridge.hideApp)AndroidBridge.hideApp()}catch(e){}"
+            else -> ""
+        }
+        if (js.isNotEmpty()) web.post { try { web.evaluateJavascript(js, null) } catch (e: Exception) {} }
+    }
+
+    private fun installShortcuts() {
+        if (Build.VERSION.SDK_INT < 25) return
+        try {
+            val sm = getSystemService(ShortcutManager::class.java) ?: return
+            fun sc(id: String, label: String, long: String, icon: Int): ShortcutInfo {
+                val i = Intent(this, MainActivity::class.java)
+                    .setAction(Intent.ACTION_MAIN)
+                    .addCategory(Intent.CATEGORY_LAUNCHER)
+                    .putExtra("shortcut_action", id)
+                    .setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                return ShortcutInfo.Builder(this, id)
+                    .setShortLabel(label)
+                    .setLongLabel(long)
+                    .setIcon(Icon.createWithResource(this, icon))
+                    .setIntent(i)
+                    .build()
+            }
+            sm.dynamicShortcuts = listOf(
+                sc("circle", "Circle & ask", "Screenshot and circle anything", android.R.drawable.ic_menu_camera),
+                sc("ask", "Ask StonicX", "Start talking to StonicX", android.R.drawable.ic_menu_search),
+                sc("focus", "Focus 25 min", "Start a focus block", android.R.drawable.ic_menu_recent_history),
+                sc("orb", "Show or hide orb", "Toggle the floating orb", android.R.drawable.ic_menu_view),
+                sc("hide", "Hide StonicX", "Send StonicX to the background", android.R.drawable.ic_menu_close_clear_cancel)
+            )
+        } catch (e: Exception) {
+            // some launchers do not support dynamic shortcuts: never crash for it
         }
     }
 
@@ -318,6 +408,8 @@ class MainActivity : Activity() {
             "code" -> "J.ui.openPanel('build');setTimeout(function(){var e=document.getElementById('cdPrompt');if(e){e.focus();e.scrollIntoView({block:'center'});}},420)"
             "terminal" -> "J.ui.openTerm()"
             "chat" -> "if(J.chat)J.chat.open()"
+            "draw" -> "try{if(window.AndroidBridge)window.AndroidBridge.startDraw()}catch(e){}"
+            "hide" -> "try{if(window.AndroidBridge)window.AndroidBridge.hideApp()}catch(e){}"
             else -> ""
         }
         if (js.isNotEmpty()) web.post { try { web.evaluateJavascript("try{" + js + "}catch(e){}", null) } catch (e: Exception) {} }
@@ -578,6 +670,12 @@ class MainActivity : Activity() {
             if (cfg == null) return
             // notifications may be denied: the session still runs, only the notification is hidden
             if (hasMic()) LiveService.start(this, cfg) else js("onLiveError('MIC_PERMISSION','',true)")
+            return
+        }
+        if (requestCode == REQ_CAM_SHARE) {
+            val front = pendingCamFront
+            if (grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) CameraShareService.start(this, front)
+            else ShareBus.fire("cam", false)
             return
         }
         if (requestCode != REQ_MIC) return
@@ -1728,6 +1826,11 @@ class MainActivity : Activity() {
     @Suppress("DEPRECATION")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQ_PROJECTION) {
+            if (resultCode == RESULT_OK && data != null) ScreenShareService.start(this, resultCode, data)
+            else ShareBus.fire("screen", false)
+            return
+        }
         if (requestCode == REQ_ATTACH || requestCode == REQ_CAMERA) {
             finishAttach(requestCode, resultCode, data)
             return
@@ -1839,6 +1942,49 @@ class MainActivity : Activity() {
         @JavascriptInterface
         fun liveStop() { runOnUiThread { LiveService.stop(this@MainActivity) } }
 
+        // ---- share the screen / the camera with the live conversation
+        @JavascriptInterface
+        fun shareStart() {
+            runOnUiThread {
+                try {
+                    if (!LiveService.isRunning()) { ShareBus.fire("screen", false); return@runOnUiThread }
+                    if (CameraShareService.running) CameraShareService.stop(this@MainActivity)
+                    val mpm = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as android.media.projection.MediaProjectionManager
+                    @Suppress("DEPRECATION")
+                    startActivityForResult(mpm.createScreenCaptureIntent(), REQ_PROJECTION)
+                } catch (e: Exception) { ShareBus.fire("screen", false) }
+            }
+        }
+
+        @JavascriptInterface
+        fun shareStop() { runOnUiThread { ScreenShareService.stop(this@MainActivity) } }
+
+        @JavascriptInterface
+        fun camStart(front: Boolean) {
+            runOnUiThread {
+                try {
+                    if (!LiveService.isRunning()) { ShareBus.fire("cam", false); return@runOnUiThread }
+                    if (ScreenShareService.running) ScreenShareService.stop(this@MainActivity)
+                    if (CameraShareService.running) CameraShareService.stop(this@MainActivity)
+                    pendingCamFront = front
+                    if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+                        CameraShareService.start(this@MainActivity, front)
+                    } else {
+                        requestPermissions(arrayOf(Manifest.permission.CAMERA), REQ_CAM_SHARE)
+                    }
+                } catch (e: Exception) { ShareBus.fire("cam", false) }
+            }
+        }
+
+        @JavascriptInterface
+        fun camStop() { runOnUiThread { CameraShareService.stop(this@MainActivity) } }
+
+        @JavascriptInterface
+        fun shareStatus(): String = JSONObject()
+            .put("screen", ScreenShareService.running)
+            .put("cam", CameraShareService.running)
+            .toString()
+
         @JavascriptInterface
         fun liveInterrupt() { LiveService.interrupt() }
 
@@ -1855,6 +2001,158 @@ class MainActivity : Activity() {
         @JavascriptInterface
         fun speak(text: String, lang: String, id: String) {
             runOnUiThread { doSpeak(text, lang, id) }
+        }
+
+        /** Launcher apps with small icons, for the first-run intro animation. */
+        @JavascriptInterface
+        fun introApps(): String {
+            val pm = packageManager
+            val list = pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
+                .distinctBy { it.activityInfo.packageName }
+            val out = org.json.JSONArray()
+            for (ri in list.take(24)) {
+                try {
+                    val bmp = android.graphics.Bitmap.createBitmap(96, 96, android.graphics.Bitmap.Config.ARGB_8888)
+                    val d = ri.loadIcon(pm)
+                    d.setBounds(0, 0, 96, 96)
+                    d.draw(android.graphics.Canvas(bmp))
+                    val bytes = java.io.ByteArrayOutputStream()
+                    bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, bytes)
+                    out.put(JSONObject().put("n", ri.loadLabel(pm).toString())
+                        .put("i", android.util.Base64.encodeToString(bytes.toByteArray(), android.util.Base64.NO_WRAP)))
+                } catch (e: Exception) { }
+            }
+            return JSONObject().put("total", list.size).put("apps", out).toString()
+        }
+
+        /** Hide StonicX like the Roamies hide shortcut; the orb or the app icon brings it back. */
+        @JavascriptInterface
+        fun hideApp() {
+            runOnUiThread { try { moveTaskToBack(true) } catch (e: Exception) { } }
+        }
+
+        /** Open the live pen/circle/arrow overlay over whatever app is on screen. */
+        @JavascriptInterface
+        fun startDraw() {
+            runOnUiThread {
+                val a = JarvisAccessibilityService.instance
+                if (a == null) {
+                    Toast.makeText(this@MainActivity, "Turn on StonicX screen access first.", Toast.LENGTH_LONG).show()
+                    try {
+                        startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                    } catch (e: Exception) { }
+                    return@runOnUiThread
+                }
+                a.openDrawOverlay()
+            }
+        }
+
+        /** The JARVIS cursor that glides to whatever StonicX taps, swipes or types into. On by default. */
+        @JavascriptInterface
+        fun setAiCursor(on: Boolean) {
+            getSharedPreferences("jarvis", MODE_PRIVATE).edit().putBoolean("ai_cursor", on).apply()
+            if (!on) runOnUiThread { try { JarvisAccessibilityService.instance?.releaseCursor() } catch (e: Exception) { } }
+        }
+
+        @JavascriptInterface
+        fun getAiCursor(): Boolean = getSharedPreferences("jarvis", MODE_PRIVATE).getBoolean("ai_cursor", true)
+
+        /** True while StonicX itself is the app on screen. */
+        @JavascriptInterface
+        fun isForeground(): Boolean = inForeground
+
+        /**
+         * "Explains anything": show the draw board as a bottom sheet over whatever app is open.
+         * [json] is {"mode":"draw","payload":{...}}. Returns false when screen access is off or the window could not open.
+         */
+        @JavascriptInterface
+        fun showBoardOverApps(json: String): Boolean {
+            val a = JarvisAccessibilityService.instance ?: return false
+            if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) {
+                return try { a.showExplain(json) } catch (e: Exception) { false }
+            }
+            val result = java.util.concurrent.atomic.AtomicBoolean(false)
+            val latch = java.util.concurrent.CountDownLatch(1)
+            runOnUiThread {
+                try { result.set(a.showExplain(json)) } catch (e: Exception) { } finally { latch.countDown() }
+            }
+            try { latch.await(1500, java.util.concurrent.TimeUnit.MILLISECONDS) } catch (e: Exception) { }
+            return result.get()
+        }
+
+        @JavascriptInterface
+        fun hideBoardOverApps() {
+            runOnUiThread { try { JarvisAccessibilityService.instance?.hideExplain() } catch (e: Exception) { } }
+        }
+
+        /** JARVIS ink layer: one command, e.g. {"op":"explain","question":"…","title":"…","lines":["…"]}. False when screen access is off. */
+        @JavascriptInterface
+        fun inkRun(json: String): Boolean {
+            val a = JarvisAccessibilityService.instance ?: return false
+            if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) {
+                return try { a.runInk(json) } catch (e: Exception) { false }
+            }
+            val result = java.util.concurrent.atomic.AtomicBoolean(false)
+            val latch = java.util.concurrent.CountDownLatch(1)
+            runOnUiThread {
+                try { result.set(a.runInk(json)) } catch (e: Exception) { } finally { latch.countDown() }
+            }
+            try { latch.await(1500, java.util.concurrent.TimeUnit.MILLISECONDS) } catch (e: Exception) { }
+            return result.get()
+        }
+
+        /** Why the last ink command left something out (e.g. text to mark was not on screen); empty when all went fine. */
+        @JavascriptInterface
+        fun inkNote(): String = JarvisAccessibilityService.instance?.inkNote ?: ""
+
+        @JavascriptInterface
+        fun inkHide() {
+            runOnUiThread { try { JarvisAccessibilityService.instance?.hideInk() } catch (e: Exception) { } }
+        }
+
+        /** Show the explained answer as a bubble over the app the user came from. */
+        @JavascriptInterface
+        fun showAnswerBubble(text: String) {
+            runOnUiThread { JarvisAccessibilityService.instance?.showAnswerBubble(text) }
+        }
+
+        /** Base64 JPEG for a screenshot file the accessibility service saved in our cache. */
+        @JavascriptInterface
+        fun readImageBase64(path: String): String {
+            return try {
+                val f = File(path)
+                val base = cacheDir.canonicalFile
+                val can = f.canonicalFile
+                if (!can.path.startsWith(base.path + File.separator)) return ""
+                if (!can.exists() || can.length() <= 0L || can.length() > 8L * 1024L * 1024L) return ""
+                Base64.encodeToString(can.readBytes(), Base64.NO_WRAP)
+            } catch (e: Exception) {
+                ""
+            }
+        }
+
+        /** Android's own text-to-speech settings (engine, language, voice). */
+        @JavascriptInterface
+        fun openTtsSettings() {
+            runOnUiThread {
+                try {
+                    startActivity(Intent("com.android.settings.TTS_SETTINGS"))
+                } catch (e: Exception) {
+                    try { startActivity(Intent(Settings.ACTION_SETTINGS)) } catch (e2: Exception) { }
+                }
+            }
+        }
+
+        /** Android's "install voice data" screen for offline voices. */
+        @JavascriptInterface
+        fun installTtsData() {
+            runOnUiThread {
+                try {
+                    startActivity(Intent(TextToSpeech.Engine.ACTION_INSTALL_TTS_DATA))
+                } catch (e: Exception) {
+                    try { startActivity(Intent("com.android.settings.TTS_SETTINGS")) } catch (e2: Exception) { }
+                }
+            }
         }
 
         /** true = lower other audio while Jarvis speaks; false = give it back */
@@ -1899,6 +2197,17 @@ class MainActivity : Activity() {
                 f.parentFile?.mkdirs()
                 f.writeText(content, Charsets.UTF_8)
                 true
+            } catch (e: Exception) {
+                false
+            }
+        }
+
+        @JavascriptInterface
+        fun vaultDelete(path: String): Boolean {
+            val f = safe(path) ?: return false
+            if (f.path == vaultRoot.canonicalFile.path) return false
+            return try {
+                if (f.isFile) f.delete() else false
             } catch (e: Exception) {
                 false
             }
@@ -2301,12 +2610,6 @@ class MainActivity : Activity() {
             OverlayOrbService.stop(this@MainActivity)
         }
 
-        /** idle | listening | thinking | speaking: drives the floating orb and the screen-edge glow */
-        @JavascriptInterface
-        fun overlayState(state: String) {
-            OverlayOrbService.pushState(state)
-        }
-
         @JavascriptInterface
         fun screenStatus(): String = JSONObject()
             .put("enabled", JarvisAccessibilityService.instance != null)
@@ -2548,7 +2851,19 @@ class MainActivity : Activity() {
 
     // ------------------------------------------------------------------ lifecycle
 
+    override fun onResume() {
+        super.onResume()
+        inForeground = true
+    }
+
+    override fun onPause() {
+        inForeground = false
+        super.onPause()
+    }
+
     override fun onDestroy() {
+        JarvisAccessibilityService.boardEventSink = null
+        ShareBus.listener = null
         TermuxResultReceiver.onResult = null
         if (LiveService.sink === liveSink) LiveService.sink = null
         try {
@@ -2574,5 +2889,7 @@ class MainActivity : Activity() {
         private const val REQ_TERMUX = 13
         private const val REQ_SAF = 14
         private const val REQ_FILE = 15
+        private const val REQ_PROJECTION = 16
+        private const val REQ_CAM_SHARE = 17
     }
 }

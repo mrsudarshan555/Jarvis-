@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<!-- StonicX floating orb: the Roamies JARVIS look (a globe of LED points with a lit heart), transparent so it
+     floats over any app. The Android service calls setState(s) and setLevel(mic, out). Drawing code: viz/faces/people/jarvis.js -->
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<style>
+  *{margin:0;padding:0;box-sizing:border-box}
+  html,body{width:100%;height:100%;background:transparent;overflow:hidden}
+  canvas{position:fixed;inset:0;width:100%;height:100%;display:block;filter:drop-shadow(0 0 6px rgba(48,224,170,.5))}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<script>window.Roamie = {};</script>
+<script src="../viz/faces/people/jarvis.js"></script>
+<script>
+"use strict";
+(function () {
+  var GW = 44, GH = 44, CX = 22, CY = 21, RAD = 18;
+  var cells = new Int8Array(GW * GH);
+  var off = document.createElement("canvas"); off.width = GW; off.height = GH;
+  var octx = off.getContext("2d");
+  var c = document.getElementById("c"), ctx = c.getContext("2d");
+  var PAL = ["#03211b", "#0a4c3c", "#0f9a72", "#31e0aa", "#d0ffef"];
+  var st = { t: 0, dt: 1 / 30, mode: "idle", voice: 0, heard: undefined, act: "", actA: 0, happy: 0, sleepy: 0,
+             dizzy: 0, open: 1, wide: 0, look: [0, 0], sq: 0, feel: "", spin: 0 };
+  var state = "idle", micL = 0, outL = 0, actUntil = 0;
+  var kit = {
+    L: 4,
+    put: function (x, y, l) {
+      x = Math.floor(x); y = Math.floor(y);
+      if (x < 0 || y < 0 || x >= GW || y >= GH) return;
+      if (l > cells[y * GW + x]) cells[y * GW + x] = l;
+    },
+    th: function (x, y) { var n = Math.sin(x * 12.9898 + y * 78.233 + Math.floor(st.t * 7) * 0.731) * 43758.5453; return n - Math.floor(n); }
+  };
+
+  window.setState = function (s) { state = s || "idle"; };
+  window.setLevel = function (mic, out) { micL = +mic || 0; outL = +out || 0; };
+  window.__orbThrow = function () { st.act = "hype"; st.actA = 0; actUntil = st.t + 1.2; };
+
+  function fit() {
+    var d = Math.min(2, window.devicePixelRatio || 1);
+    c.width = Math.round(innerWidth * d); c.height = Math.round(innerHeight * d);
+  }
+  addEventListener("resize", fit); fit();
+
+  var last = performance.now();
+  function frame(now) {
+    requestAnimationFrame(frame);
+    var dtms = now - last;
+    if (dtms < 30) return;                       // ~30 fps is plenty and easy on the battery
+    last = now;
+    var dt = Math.min(0.05, dtms / 1000);
+    st.dt = dt; st.t += dt; st.actA += dt;
+    if (st.act && st.t > actUntil) st.act = "";
+    st.mode = state === "speaking" ? "talk" : state === "thinking" || state === "connecting" ? "think" : state === "listening" ? "listen" : "idle";
+    st.voice = st.mode === "talk" ? Math.max(0.15, Math.min(1, outL * 2.2)) : 0;
+    st.heard = st.mode === "listen" ? Math.max(0.25, Math.min(1, micL * 2.2)) : undefined;
+    cells.fill(-1);
+    try {
+      window.Roamie.jarvis.body(kit, CX, CY, RAD, st);
+      for (var bx = -9; bx <= 9; bx++) { var ab = Math.abs(bx); if (ab > 4 && (ab % 2)) continue; kit.put(CX + bx, 42, ab < 4 ? 3 : ab < 7 ? 2 : 1); }
+    } catch (e) {}
+    octx.clearRect(0, 0, GW, GH);
+    for (var y = 0; y < GH; y++) for (var x = 0; x < GW; x++) {
+      var l = cells[y * GW + x]; if (l < 0) continue;
+      octx.fillStyle = PAL[l] || PAL[0]; octx.fillRect(x, y, 1, 1);
+    }
+    ctx.clearRect(0, 0, c.width, c.height);
+    ctx.imageSmoothingEnabled = false;
+    var s = Math.min(c.width / GW, c.height / GH), w = GW * s, h = GH * s;
+    ctx.drawImage(off, (c.width - w) / 2, (c.height - h) / 2, w, h);
+  }
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

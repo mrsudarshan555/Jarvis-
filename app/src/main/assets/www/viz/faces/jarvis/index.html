@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>JARVIS Globe</title>
+<style>
+  *{margin:0;padding:0;box-sizing:border-box}
+  html,body{width:100%;height:100%;background:#fff;overflow:hidden}
+  iframe{position:fixed;inset:0;width:100%;height:100%;border:0;display:block}
+</style>
+</head>
+<body>
+<iframe id="orb" src="../../../orb/orbj.html" allow="autoplay" title="JARVIS 3D orb"></iframe>
+<script>
+(function () {
+  var f = document.getElementById("orb");
+  function sync() {
+    try {
+      var orb = f.contentWindow && f.contentWindow.JarvisOrb;
+      var bus = window.parent && window.parent.JBus;
+      if (!orb || !bus) return;
+      var s = bus.state || "idle";
+      orb.setState(s === "speaking" ? "speaking" : s === "thinking" ? "thinking" : s === "listening" ? "listening" : "idle");
+    } catch (e) {}
+  }
+  setInterval(sync, 800);
+})();
+</script>
+</body>
+</html>

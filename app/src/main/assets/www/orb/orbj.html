@@ -57,6 +57,11 @@ html, body {
   margin: 0 !important;
   padding: 0 !important;
 }
+/* ink overlay mode (orbj.html?ink=1): the orb floats on top of any app. Same look as the reference frames: a bright green, see-through
+   sphere of glowing dots (no dark disc behind it) with a soft green halo. The home board and other users of this file are not affected. */
+body.ink #shadow{display:none !important}
+body.ink #stage::before{content:"";position:absolute;inset:6%;border-radius:50%;pointer-events:none;
+  background:radial-gradient(circle closest-side,rgba(61,220,132,.16) 0%,rgba(61,220,132,.10) 55%,rgba(61,220,132,.04) 82%,rgba(61,220,132,0) 100%);box-shadow:0 0 14px 2px rgba(61,220,132,.28)}
 </style>
 </head>
 <body class="embedded">
@@ -318,7 +323,14 @@ const endDrag=()=>{dragging=false;canvas.style.cursor="grab";};
 canvas.addEventListener("pointerup",endDrag);canvas.addEventListener("pointercancel",endDrag);
 
 /* ---------- Update ---------- */
-let time=0,flow=0,r1a=0,r2a=0,pxPerUnit=300;
+let time=0,flow=0,r1a=0,r2a=0,pxPerUnit=300,throwBoost=0;
+// Called by the native overlay when the orb is flung: a short particle burst and spin.
+window.__orbThrow=function(speed){
+  const s=Math.max(0,Math.min(3,Number(speed)||1));
+  throwBoost=Math.max(throwBoost,.8+s);
+  velY+=(Math.random()-.5)*2.4*(1+s);
+  velX+=(Math.random()-.5)*1.6*(1+s);
+};
 function updateOrb(dt){
   const k=1-Math.exp(-dt*3.5);
   for(const key in cur) cur[key]+=(tgt[key]-cur[key])*k;
@@ -327,14 +339,15 @@ function updateOrb(dt){
   const idlePulse=Math.pow(Math.max(0,Math.sin(time*.5)),12)*.15*(1-cur.wob);
   const s=cur.scale*(1+.018*Math.sin(time*1.2)+audio.level*.07+cur.wob*.025*Math.sin(time*3.6));
   orb.scale.setScalar(s);
-  orb.rotation.y+=dt*.18*(.5+cur.speed)+velY*Math.min(dt*20,1)*.5;
+  orb.rotation.y+=dt*.18*(.5+cur.speed)+velY*Math.min(dt*20,1)*.5+(throwBoost>0?dt*throwBoost*2.2:0);
   orb.rotation.x=Math.max(-1.2,Math.min(1.2,orb.rotation.x+velX*Math.min(dt*20,1)*.5));
   velX*=Math.exp(-dt*5);velY*=Math.exp(-dt*5);
   if(!dragging&&Math.abs(orb.rotation.x)>.001) orb.rotation.x*=Math.exp(-dt*.6);
-  U.uTime.value=flow;U.uAmp.value=audio.level+cur.wob*.25;U.uBass.value=audio.bass;U.uHigh.value=audio.high;
-  U.uCyan.value=cur.cyan;U.uPurple.value=cur.purple;U.uBright.value=cur.bright+idlePulse;
+  if(throwBoost>0){throwBoost*=Math.exp(-dt*2.4);if(throwBoost<.01)throwBoost=0;}
+  U.uTime.value=flow;U.uAmp.value=audio.level+cur.wob*.25+throwBoost*.18;U.uBass.value=audio.bass;U.uHigh.value=audio.high;
+  U.uCyan.value=cur.cyan;U.uPurple.value=cur.purple;U.uBright.value=cur.bright+idlePulse+throwBoost*.35;
   glowMat.uniforms.uTime.value=time;glowMat.uniforms.uMix.value=cur.cyan;
-  glowMat.uniforms.uStrength.value=cur.glow+audio.level*.6+idlePulse*2;
+  glowMat.uniforms.uStrength.value=cur.glow+audio.level*.6+idlePulse*2+throwBoost*.8;
   const pulse=cur.ring*.5*(.5+.5*Math.sin(time*4))+audio.bass*.8;
   ring1.rotation.z=r1a;ring2.rotation.z=r2a;
   ring1.scale.setScalar(s*(1+pulse*.03));ring2.scale.setScalar(s*(1+pulse*.02));
@@ -397,8 +410,13 @@ window.JarvisOrb={
   stopAudioReactive:stopAudioReactive
 };
 
+/* messages from the ink overlay: {__orb:1, fn:"setState", args:["speaking"]} */
+window.addEventListener("message",e=>{const d=e.data;if(!d||!d.__orb||typeof window.JarvisOrb[d.fn]!=="function")return;try{window.JarvisOrb[d.fn].apply(null,d.args||[]);}catch(err){}});
+const INK=/[?&]ink=1/.test(location.search);
+if(INK)document.body.classList.add("ink");
 handleResize();
-applyTheme("light");
+applyTheme(INK?"dark":"light");
+if(INK)setBlend(false); /* normal blending: vivid green dots stay visible on a white page (additive washes out to pale mint) */
 setOrbState("idle");
 requestAnimationFrame(animate);
 })();

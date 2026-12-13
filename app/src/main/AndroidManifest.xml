@@ -49,6 +49,8 @@
     <!-- floating green orb above other apps -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <!-- screen share into the live conversation -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
 
     <uses-feature android:name="android.hardware.telephony" android:required="false" />
     <uses-feature android:name="android.hardware.camera.flash" android:required="false" />
@@ -125,6 +127,18 @@
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="floating orb quick controls" />
         </service>
+
+        <!-- screen share: StonicX sees your screen during a live conversation -->
+        <service
+            android:name=".ScreenShareService"
+            android:exported="false"
+            android:foregroundServiceType="mediaProjection" />
+
+        <!-- live camera: StonicX sees through the camera during a live conversation -->
+        <service
+            android:name=".CameraShareService"
+            android:exported="false"
+            android:foregroundServiceType="camera" />
 
         <!-- hands touch: floating camera + cursor over any app (accessibility overlay) -->
         <service

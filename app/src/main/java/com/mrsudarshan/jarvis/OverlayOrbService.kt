@@ -12,8 +12,6 @@ import android.graphics.PixelFormat
 import android.graphics.drawable.GradientDrawable
 import android.media.AudioManager
 import android.os.Build
-import android.os.Handler
-import android.os.Looper
 import android.os.IBinder
 import android.view.Gravity
 import android.view.MotionEvent
@@ -24,6 +22,7 @@ import android.webkit.WebViewClient
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
+import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
 
@@ -39,13 +38,10 @@ class OverlayOrbService : Service() {
     private lateinit var bar: LinearLayout
     private lateinit var muteBtn: TextView
     private lateinit var params: WindowManager.LayoutParams
-    private var glow: EdgeGlowView? = null
-    private val main = Handler(Looper.getMainLooper())
     private lateinit var audio: AudioManager
     private val prefs by lazy { getSharedPreferences("stonicx_orb", MODE_PRIVATE) }
 
     private var size = 0
-    private var lastState = "idle"
     private var muted = false
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -53,12 +49,25 @@ class OverlayOrbService : Service() {
     override fun onCreate() {
         super.onCreate()
         running = true
-        instance = this
         wm = getSystemService(Context.WINDOW_SERVICE) as WindowManager
         audio = getSystemService(Context.AUDIO_SERVICE) as AudioManager
         muted = audio.isStreamMute(AudioManager.STREAM_MUSIC)
         startForeground(NOTIF_ID, notification())
         build()
+        com.mrsudarshan.jarvis.live.LiveService.orbSink = object : com.mrsudarshan.jarvis.live.OrbSink {
+            private var lastLevel = 0L
+            override fun onState(state: String) {
+                web.post { try { web.evaluateJavascript("try{setState('" + state + "')}catch(e){}", null) } catch (_: Exception) {} }
+            }
+            override fun onLevel(mic: Float, out: Float) {
+                val now = System.currentTimeMillis()
+                if (now - lastLevel < 66) return
+                lastLevel = now
+                web.post { try { web.evaluateJavascript("try{setLevel($mic,$out)}catch(e){}", null) } catch (_: Exception) {} }
+            }
+        }
+        val cur = com.mrsudarshan.jarvis.live.LiveService.currentState()
+        if (cur != "idle") web.post { try { web.evaluateJavascript("try{setState('" + cur + "')}catch(e){}", null) } catch (_: Exception) {} }
     }
 
     private fun dp(v: Int): Int = (v * resources.displayMetrics.density + 0.5f).toInt()
@@ -69,10 +78,7 @@ class OverlayOrbService : Service() {
     }
 
     private fun build() {
-        // v2: the orb is bigger and starts in the top corner; older saved size/position are reset once
-        if (!prefs.getBoolean("v2", false)) prefs.edit().clear().putBoolean("v2", true).apply()
-        size = prefs.getInt("size", dp(DEFAULT_DP)).coerceIn(dp(MIN_DP), dp(MAX_DP))
-        addGlow()
+        size = prefs.getInt("size", dp(176)).coerceIn(dp(116), dp(280))
         root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             background = GradientDrawable().apply {
@@ -133,10 +139,8 @@ class OverlayOrbService : Service() {
         web.settings.domStorageEnabled = true
         web.settings.allowFileAccess = true
         web.settings.mediaPlaybackRequiresUserGesture = false
-        web.webViewClient = object : WebViewClient() {
-            override fun onPageFinished(view: WebView?, url: String?) { pushToOrb(lastState) }
-        }
-        web.loadUrl("file:///android_asset/www/orb/orbj.html")
+        web.webViewClient = object : WebViewClient() {}
+        web.loadUrl("file:///android_asset/www/orb/ledorb.html")
         root.addView(web, LinearLayout.LayoutParams(size, size))
 
         val controls = LinearLayout(this).apply {
@@ -149,6 +153,8 @@ class OverlayOrbService : Service() {
         controls.addView(chip("BUILD") { open("build") })
         controls.addView(chip("CODE") { open("code") })
         controls.addView(chip("TERM") { open("terminal") })
+        controls.addView(chip("DRAW") { open("draw") })
+        controls.addView(chip("HIDE") { open("hide") })
         root.addView(controls, LinearLayout.LayoutParams(size, dp(30)))
 
         params = WindowManager.LayoutParams(
@@ -164,53 +170,20 @@ class OverlayOrbService : Service() {
             gravity = Gravity.TOP or Gravity.START
             val (sw, sh) = screen()
             x = prefs.getInt("x", sw - size - dp(8)).coerceIn(0, max(0, sw - size))
-            y = prefs.getInt("y", dp(48)).coerceIn(0, max(0, sh - size - dp(54)))
+            y = prefs.getInt("y", sh / 3).coerceIn(0, max(0, sh - size - dp(54)))
         }
         wm.addView(root, params)
-    }
-
-    /** full-screen, touch-transparent window with the light-green edge glow (added first, so the orb stays above it) */
-    private fun addGlow() {
-        try {
-            val g = EdgeGlowView(this)
-            val lp = WindowManager.LayoutParams(
-                WindowManager.LayoutParams.MATCH_PARENT,
-                WindowManager.LayoutParams.MATCH_PARENT,
-                if (Build.VERSION.SDK_INT >= 26) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
-                else @Suppress("DEPRECATION") WindowManager.LayoutParams.TYPE_PHONE,
-                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                    WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
-                    WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
-                    WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
-                    WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
-                PixelFormat.TRANSLUCENT
-            ).apply { gravity = Gravity.TOP or Gravity.START }
-            wm.addView(g, lp)
-            g.setOrbState(lastState)
-            glow = g
-        } catch (e: Exception) { glow = null }
-    }
-
-    private fun pushToOrb(s: String) {
-        try { if (this::web.isInitialized) web.evaluateJavascript("try{window.JarvisOrb&&JarvisOrb.setState('" + s + "')}catch(e){}", null) } catch (e: Exception) {}
-    }
-
-    /** the app reports idle / listening / thinking / speaking: the orb and the edge glow follow it */
-    private fun applyState(s: String) {
-        lastState = s
-        glow?.setOrbState(s)
-        pushToOrb(s)
     }
 
     private fun chip(label: String, tap: () -> Unit): TextView = TextView(this).apply {
         text = label
         setTextColor(0xFF9FE6BD.toInt())
-        textSize = 7.5f
-        letterSpacing = 0.08f
+        textSize = 7f
+        letterSpacing = 0.04f
         gravity = Gravity.CENTER
         isClickable = true
         isFocusable = false
-        setPadding(dp(2), 0, dp(2), 0)
+        setPadding(dp(1), 0, dp(1), 0)
         layoutParams = LinearLayout.LayoutParams(0, dp(23), 1f).apply { marginEnd = dp(3) }
         background = GradientDrawable().apply {
             setColor(0xAA04120B.toInt())
@@ -225,22 +198,71 @@ class OverlayOrbService : Service() {
         private var downY = 0f
         private var startX = 0
         private var startY = 0
+        private var lastX = 0f
+        private var lastY = 0f
+        private var lastT = 0L
+        private var vx = 0f
+        private var vy = 0f
         override fun onTouch(v: View, e: MotionEvent): Boolean {
             when (e.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
                     downX = e.rawX; downY = e.rawY
                     startX = params.x; startY = params.y
+                    lastX = e.rawX; lastY = e.rawY; lastT = System.currentTimeMillis()
+                    vx = 0f; vy = 0f
                 }
                 MotionEvent.ACTION_MOVE -> {
                     val (sw, sh) = screen()
                     params.x = (startX + (e.rawX - downX).toInt()).coerceIn(0, max(0, sw - params.width))
                     params.y = (startY + (e.rawY - downY).toInt()).coerceIn(0, max(0, sh - params.height))
                     wm.updateViewLayout(root, params)
+                    val now = System.currentTimeMillis()
+                    val dt = (now - lastT).coerceAtLeast(1L)
+                    if (now - lastT < 120) {
+                        vx = (e.rawX - lastX) / dt * 1000f
+                        vy = (e.rawY - lastY) / dt * 1000f
+                    }
+                    lastX = e.rawX; lastY = e.rawY; lastT = now
                 }
-                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> snap()
+                MotionEvent.ACTION_UP -> {
+                    if (hypot(vx, vy) > 1200f) fling(vx, vy) else snap()
+                }
+                MotionEvent.ACTION_CANCEL -> snap()
             }
             return true
         }
+    }
+
+    /** Throw the orb: it keeps flying, bounces off the screen edges and settles with a particle burst. */
+    private fun fling(vxIn: Float, vyIn: Float) {
+        val (sw, sh) = screen()
+        var vx = vxIn.coerceIn(-7000f, 7000f)
+        var vy = vyIn.coerceIn(-7000f, 7000f)
+        try {
+            web.evaluateJavascript(
+                "try{window.__orbThrow&&window.__orbThrow(" + (hypot(vx, vy) / 1400f) + ")}catch(e){}", null
+            )
+        } catch (e: Exception) { }
+        val started = System.currentTimeMillis()
+        var last = started
+        val step = object : Runnable {
+            override fun run() {
+                val now = System.currentTimeMillis()
+                val dt = ((now - last).coerceIn(1L, 40L)) / 1000f
+                last = now
+                params.x += (vx * dt).toInt()
+                params.y += (vy * dt).toInt()
+                if (params.x <= 0) { params.x = 0; vx = -vx * 0.55f }
+                else if (params.x >= sw - params.width) { params.x = sw - params.width; vx = -vx * 0.55f }
+                if (params.y <= 0) { params.y = 0; vy = -vy * 0.55f }
+                else if (params.y >= sh - params.height) { params.y = sh - params.height; vy = -vy * 0.55f }
+                wm.updateViewLayout(root, params)
+                vx *= 0.93f; vy *= 0.93f
+                if (hypot(vx, vy) > dp(90).toFloat() && now - started < 1600) root.postOnAnimation(this)
+                else snap()
+            }
+        }
+        root.postOnAnimation(step)
     }
 
     private fun resizeListener() = object : View.OnTouchListener {
@@ -254,7 +276,7 @@ class OverlayOrbService : Service() {
                 }
                 MotionEvent.ACTION_MOVE -> {
                     val d = max(e.rawX - downX, e.rawY - downY).toInt()
-                    resize((base + d).coerceIn(dp(MIN_DP), dp(MAX_DP)))
+                    resize((base + d).coerceIn(dp(104), dp(280)))
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                     prefs.edit().putInt("size", size).apply()
@@ -302,6 +324,13 @@ class OverlayOrbService : Service() {
     }
 
     private fun open(where: String) {
+        if (where == "draw") {
+            val a = JarvisAccessibilityService.instance
+            if (a != null) {
+                a.openDrawOverlay()
+                return
+            }
+        }
         val i = Intent(this, MainActivity::class.java).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
             putExtra("overlay_cmd", where)
@@ -329,9 +358,7 @@ class OverlayOrbService : Service() {
 
     override fun onDestroy() {
         running = false
-        instance = null
-        try { glow?.let { wm.removeView(it) } } catch (e: Exception) {}
-        glow = null
+        com.mrsudarshan.jarvis.live.LiveService.orbSink = null
         try { if (this::root.isInitialized) wm.removeView(root) } catch (e: Exception) {}
         try { if (this::web.isInitialized) web.destroy() } catch (e: Exception) {}
         super.onDestroy()
@@ -340,22 +367,12 @@ class OverlayOrbService : Service() {
     companion object {
         const val CHANNEL = "stonicx_orb"
         const val NOTIF_ID = 9021
-        const val DEFAULT_DP = 220
-        const val MIN_DP = 140
-        const val MAX_DP = 360
-        @Volatile private var instance: OverlayOrbService? = null
-
-        /** called from the page (any thread) whenever the assistant's state changes */
-        fun pushState(s: String) {
-            val st = when (s) { "listening", "thinking", "speaking" -> s; else -> "idle" }
-            val svc = instance ?: return
-            svc.main.post { svc.applyState(st) }
-        }
         @Volatile var running = false
             private set
 
         fun start(ctx: Context) {
-            ctx.startService(Intent(ctx, OverlayOrbService::class.java))
+            val i = Intent(ctx, OverlayOrbService::class.java)
+            if (Build.VERSION.SDK_INT >= 26) ctx.startForegroundService(i) else ctx.startService(i)
         }
 
         fun stop(ctx: Context) {

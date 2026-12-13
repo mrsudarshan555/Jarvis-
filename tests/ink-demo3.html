@@ -1,0 +1,35 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ink demo, phase 3: new window kinds, drag by the title bar, the globe settling</title>
+<style>
+html,body{margin:0;height:100%;background:#0b1620;font-family:Georgia,serif}
+.page{position:absolute;inset:0;background:#fff;color:#222;padding:44px 16px 0;box-sizing:border-box;overflow:hidden}
+.bar{position:absolute;top:0;left:0;right:0;height:28px;background:#eee;font:11px sans-serif;color:#555;display:flex;align-items:center;padding:0 12px}
+h1{font-weight:400;font-size:28px;margin:6px 0 2px;border-bottom:1px solid #ccc}
+small{color:#666;font:11px sans-serif;display:block;margin-bottom:10px}
+p{font-size:14px;line-height:1.45;margin:0 0 12px}
+</style></head><body>
+<div class="page"><div class="bar">en.wikipedia.org/wiki/Black_hole</div>
+<h1>Black hole</h1><small>From Wikipedia, the free encyclopedia</small>
+<p id="p1">A black hole is a region of spacetime where gravity is so strong that nothing, not even light, can escape it.</p>
+<p id="p2">Its boundary is called the event horizon. Matter falling in heats up as it spirals round in an accretion disk, glowing brightly before it crosses.</p>
+<p id="p3">The first image of one, in the galaxy M87, was released in 2019.</p></div>
+<script src="../app/src/main/assets/www/ink/ink.js"></script>
+<script>
+// Same job the phone's accessibility service does: find a piece of text on screen and give its line boxes (CSS px).
+function rectsOf(str){const out=[];for(const p of document.querySelectorAll('p,h1')){const i=p.textContent.indexOf(str);if(i<0)continue;const n=p.firstChild,r=document.createRange();r.setStart(n,i);r.setEnd(n,i+str.length);for(const b of r.getClientRects())out.push([b.x,b.y,b.width,b.height]);}return out;}
+const busy=[...document.querySelectorAll('p,h1')].map(e=>{const b=e.getBoundingClientRect();return [b.x,b.y,b.width,b.height]});
+const SCENES = {
+  a: {question:'What is water made of?', caption:'Two hydrogen, one oxygen.', hold:30, steps:[
+    {card:{title:'Water', lines:['H2O: two hydrogen, one oxygen','Bent shape, about 104 degrees']}},
+    {card:{kind:'molecule', title:'3D model', molecule:'water'}}]},
+  b: {question:'Show me sine and cosine', hold:30, steps:[
+    {card:{kind:'graph', title:'Waves', fn:'sin(x)', fn2:'cos(x)', note:'Same wave, shifted a quarter turn.'}},
+    {card:{kind:'chart', title:'Moons', bars:[{label:'Earth',value:1},{label:'Mars',value:2},{label:'Saturn',value:146},{label:'Jupiter',value:95}]}}]},
+  c: {question:'How do I make tea?', hold:30, steps:[
+    {card:{kind:'steps', title:'Tea', items:['Boil fresh water','Pour over the tea bag','Wait three minutes','Remove the bag and sip']}},
+    {mark:{kind:'underline', rects:rectsOf('nothing, not even light, can escape it'), tag:'the key bit'}}]},
+};
+const q = new URLSearchParams(location.search).get('s') || 'a';
+window.scene = () => { StonicInk.busy(busy); StonicInk.cmd({op:'explain', ...SCENES[q]}); };
+if(!location.search.includes('manual')) scene();
+</script></body></html>

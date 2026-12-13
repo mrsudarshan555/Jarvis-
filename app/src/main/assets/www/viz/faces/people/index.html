@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<!--
+  Pixel-people faces for StonicX. The characters themselves are ported from
+  Roamies (AGPL-3.0-or-later), showcase/roamies/people.js.
+  ?who=anime|sarah|adrian|rita|ultren|glayos|ken picks the character.
+-->
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>StonicX people</title>
+<style>
+  @font-face{font-family:"VT323";src:url("../../assets/VT323-Regular.ttf")}
+  *{margin:0;padding:0;box-sizing:border-box}
+  html,body{width:100%;height:100%;background:#000;overflow:hidden;cursor:none}
+  canvas#stage{position:fixed;inset:0;width:100vw;height:100vh;display:block}
+  #scan{position:fixed;inset:0;pointer-events:none;opacity:.35;
+    background:repeating-linear-gradient(to bottom,rgba(0,0,0,0) 0 2px,rgba(0,0,0,.55) 2px 3px)}
+  #hud{position:fixed;top:max(12px,env(safe-area-inset-top));left:0;right:0;text-align:center;
+    pointer-events:none;font-family:"VT323",monospace;color:#7dffd3;text-shadow:0 0 10px rgba(40,255,190,.55)}
+  #name{font-size:18px;letter-spacing:.32em}
+  #status{font-size:13px;letter-spacing:.24em;color:#2fd4a4;opacity:.9;margin-top:2px}
+  #hint{position:fixed;left:0;right:0;bottom:calc(92px + env(safe-area-inset-bottom));text-align:center;
+    font-family:"VT323",monospace;font-size:13px;letter-spacing:.18em;color:#1c8f76;pointer-events:none}
+  #fps{position:fixed;right:10px;bottom:8px;font:11px monospace;color:#2fd4a4;opacity:.6}
+</style>
+</head>
+<body>
+<canvas id="stage"></canvas>
+<div id="scan"></div>
+<div id="hud"><div id="name"></div><div id="status">ready</div></div>
+<div id="hint">tap for a mood</div>
+<div id="fps" hidden></div>
+<script>window.Roamie = {};</script>
+<script src="people.js"></script>
+<script src="jarvis.js"></script>
+<script>
+"use strict";
+(function () {
+  var Q = new URLSearchParams(location.search);
+  var PEOPLE = (window.Roamie && window.Roamie.people) || {};
+  // JARVIS: no face, a globe of LED points with a lit heart (Roamies hero look)
+  PEOPLE.jarvis = { body: function (k, cx, cy, rad, st) { window.Roamie.jarvis.body(k, cx, cy, rad, st); } };
+  var WHO = Q.get("who") || "anime";
+  if (!PEOPLE[WHO]) WHO = "anime";
+  var person = PEOPLE[WHO];
+  var NAMES = { anime: "ANIME GIRL", sarah: "SARAH", adrian: "ADRIAN", rita: "RITA X", jarvis: "JARVIS", ultren: "ULTREN", glayos: "GLAYOS", ken: "KEN" };
+  document.title = "StonicX · " + (NAMES[WHO] || WHO);
+  document.getElementById("name").textContent = NAMES[WHO] || WHO.toUpperCase();
+  document.getElementById("fps").hidden = Q.get("fps") !== "1";
+
+  var canvas = document.getElementById("stage"), ctx = canvas.getContext("2d", { alpha: false });
+  var W = 0, H = 0, DPR = 1;
+  var GW = 44, GH = 56, CX = 22, CY = 27;
+  var cells = new Int8Array(GW * GH);
+  var off = document.createElement("canvas"); off.width = GW; off.height = GH;
+  var offCtx = off.getContext("2d");
+  var PAL = ["#03211b", "#0a4c3c", "#0f9a72", "#31e0aa", "#d0ffef"];
+  var st = {
+    t: 0, dt: 1 / 30, mode: "idle", voice: 0, vx: 0, act: "", actA: 0,
+    happy: 0, sleepy: 0, dizzy: 0, open: 1, wide: 0, brow: "", mouth: "", rest: "",
+    look: [0, 0], swing: { x: 0, v: 0 }, sq: 0, sleepy: 0, feel: "", heard: undefined, spin: 0
+  };
+  var lookT = [0, 0], vxT = 0, actUntil = 0;
+  var kit = {
+    put: function (x, y, l) {
+      if (x < 0 || y < 0 || x >= GW || y >= GH) return;
+      cells[y * GW + x] = l;
+    },
+    L: 4,
+    th: function (x, y) {
+      var n = Math.sin(x * 12.9898 + y * 78.233 + Math.floor(st.t * 7) * 0.731) * 43758.5453;
+      return n - Math.floor(n);
+    }
+  };
+  var bus = null;
+  try { if (window.parent && window.parent !== window) bus = window.parent.JBus || null; } catch (e) { bus = null; }
+
+  function resize() {
+    DPR = Math.min(2, window.devicePixelRatio || 1);
+    W = window.innerWidth; H = window.innerHeight;
+    canvas.width = Math.round(W * DPR); canvas.height = Math.round(H * DPR);
+    canvas.style.width = W + "px"; canvas.style.height = H + "px";
+  }
+  window.addEventListener("resize", resize, { passive: true });
+  resize();
+
+  window.addEventListener("pointermove", function (e) {
+    var nx = (e.clientX - W / 2) / (W / 2), ny = (e.clientY - H * 0.42) / (H / 2);
+    vxT = Math.max(-1, Math.min(1, nx)) * 260;
+    lookT = [Math.max(-1, Math.min(1, nx)), Math.max(-1, Math.min(1, ny))];
+  }, { passive: true });
+  window.addEventListener("pointerleave", function () { lookT = [0, 0]; vxT = 0; }, { passive: true });
+  window.addEventListener("pointerdown", function () {
+    st.act = "hype"; st.actA = 0; actUntil = st.t + 1.3;
+  }, { passive: true });
+
+  var last = performance.now(), fpsA = 0, fpsN = 0, fpsT = 0;
+  function frame(now) {
+    var dt = Math.min(0.05, Math.max(0.001, (now - last) / 1000)); last = now;
+    st.dt = dt; st.t += dt; st.actA += dt;
+    if (st.act && st.t > actUntil) st.act = "";
+    // The eyes follow the finger lazily; the body breathes a little when idle.
+    st.look[0] += (lookT[0] - st.look[0]) * 0.18;
+    st.look[1] += (lookT[1] - st.look[1]) * 0.18;
+    st.vx += (vxT - st.vx) * 0.12;
+    vxT *= 0.86;
+
+    var state = "idle", level = 0;
+    if (bus) {
+      state = bus.state || "idle";
+      try { level = bus.snapshot().level || 0; } catch (e) {}
+    }
+    st.mode = state === "speaking" ? "talk" : "idle";
+    st.voice = st.mode === "talk" ? Math.max(0.12, level) : 0;
+    st.wide = state === "thinking" ? 0.6 : 0;
+    st.happy = state === "listening" ? 0.4 : 0;
+    st.dizzy = bus && bus.alert ? 1 : 0;
+    st.open = 1;
+    document.getElementById("status").textContent =
+      state === "speaking" ? "speaking" : state === "listening" ? "listening" : state === "thinking" ? "thinking" : "ready";
+
+    if (WHO === "jarvis") {
+      st.mode = state === "speaking" ? "talk" : state === "thinking" ? "think" : state === "listening" ? "listen" : "idle";
+      st.heard = state === "listening" ? Math.max(0.25, (bus && bus.micLevel) || 0) : undefined;
+    }
+    cells.fill(-1);
+    try {
+      if (WHO === "jarvis") {
+        person.body(kit, CX, 24, 17, st);
+        // the projector under the globe: a short dotted line that glows in the middle
+        for (var bx = -9; bx <= 9; bx++) { var ab = Math.abs(bx); if (ab > 4 && (ab % 2)) continue; kit.put(CX + bx, 46, ab < 4 ? 3 : ab < 7 ? 2 : 1); }
+      } else person.body(kit, CX, CY, 12, st);
+    } catch (e) { /* never let one bad frame kill the face */ }
+
+    offCtx.clearRect(0, 0, GW, GH);
+    for (var y = 0; y < GH; y++) for (var x = 0; x < GW; x++) {
+      var l = cells[y * GW + x];
+      if (l < 0) continue;
+      offCtx.fillStyle = PAL[l] || PAL[0];
+      offCtx.fillRect(x, y, 1, 1);
+    }
+
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    var bg = ctx.createRadialGradient(W / 2, H * 0.42, 10, W / 2, H * 0.42, Math.max(W, H) * 0.75);
+    bg.addColorStop(0, "#041a15"); bg.addColorStop(1, "#000000");
+    ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+
+    var cell = Math.min(W / (GW + 6), H / (GH + 8));
+    var dw = GW * cell, dh = GH * cell, dx = (W - dw) / 2, dy = (H - dh) / 2;
+    ctx.imageSmoothingEnabled = false;
+    ctx.filter = "drop-shadow(0 0 7px rgba(48,224,170,.42))";
+    ctx.drawImage(off, dx, dy, dw, dh);
+    ctx.filter = "none";
+
+    if (Q.get("fps") === "1") {
+      fpsA += dt; fpsN++;
+      if (fpsA > 0.5) { fpsT = Math.round(fpsN / fpsA); fpsA = 0; fpsN = 0; document.getElementById("fps").textContent = fpsT + " fps"; }
+    }
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

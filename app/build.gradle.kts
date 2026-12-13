@@ -18,8 +18,8 @@ android {
         applicationId = "com.mrsudarshan.jarvis"
         minSdk = 24
         targetSdk = 34
-        versionCode = 17
-        versionName = "1.17"
+        versionCode = 19
+        versionName = "1.19"
     }
 
     val stableStore = rootProject.file(keystoreProps.getProperty("storeFile", "signing/jarvis-stable.jks"))

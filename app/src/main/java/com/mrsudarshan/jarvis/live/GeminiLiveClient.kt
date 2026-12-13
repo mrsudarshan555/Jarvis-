@@ -421,6 +421,14 @@ class GeminiLiveClient(
         } catch (e: Exception) { Log.e(TAG, "audio send failed: ${e.message}") }
     }
 
+    fun sendVideoFrame(jpeg: ByteArray) {
+        if (!isSessionReady() || jpeg.isEmpty()) return
+        try {
+            val b64 = Base64.encodeToString(jpeg, Base64.NO_WRAP)
+            webSocket?.send("{\"realtimeInput\":{\"video\":{\"mimeType\":\"image/jpeg\",\"data\":\"$b64\"}}}")
+        } catch (e: Exception) { Log.e(TAG, "video send failed: ${e.message}") }
+    }
+
     fun sendText(text: String) {
         if (!isSessionReady() || text.isBlank()) return
         try {

@@ -1,0 +1,33 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ink demo: scenes 1-3 of the Roamies GIF</title>
+<style>
+html,body{margin:0;height:100%;background:#0b1620;font-family:Georgia,serif}
+.page{position:absolute;inset:0;background:#fff;color:#222;padding:44px 16px 0;box-sizing:border-box;overflow:hidden}
+.bar{position:absolute;top:0;left:0;right:0;height:28px;background:#eee;font:11px sans-serif;color:#555;display:flex;align-items:center;padding:0 12px}
+h1{font-weight:400;font-size:28px;margin:6px 0 2px;border-bottom:1px solid #ccc}
+small{color:#666;font:11px sans-serif;display:block;margin-bottom:10px}
+.img{float:right;width:110px;height:80px;margin:0 0 6px 10px;background:radial-gradient(circle,#000 0 18%,#f90 22%,#520 60%,#111 100%)}
+p{font-size:14px;line-height:1.45;margin:0 0 12px}
+</style></head><body>
+<div class="page"><div class="bar">en.wikipedia.org/wiki/Black_hole</div>
+<h1>Black hole</h1><small>From Wikipedia, the free encyclopedia</small>
+<div class="img"></div><p>A black hole is a region of spacetime where gravity is so strong that nothing, not even light, can escape it.</p>
+<p>Its boundary is called the event horizon. Matter falling in heats up as it spirals round in an accretion disk, glowing brightly before it crosses.</p>
+<p>The first image of one, in the galaxy M87, was released in 2019.</p></div>
+<script src="../app/src/main/assets/www/ink/ink.js"></script>
+<script>
+// "busy" rectangles = where the real page has text; cards go in the calm space left over (phones: read from AccessibilityService)
+const busy=[[16,70,360,50],[16,130,360,110],[16,250,360,90],[16,350,360,60]];
+window.scene = async () => {
+  StonicInk.busy(busy);
+  StonicInk.orb(innerWidth*0.72, innerHeight*0.62);
+  await new Promise(r=>setTimeout(r,2400));
+  await StonicInk.ask('Wait, how do black holes actually work?');
+  await new Promise(r=>setTimeout(r,500));
+  await StonicInk.endAsk();
+  StonicInk.toReticle();
+  await StonicInk.caption("Gravity so strong, even light can't get out.");
+  await StonicInk.card({label:'answer', title:'Black hole', lines:["Light can't escape","Edge: event horizon","Gas swirls in, glowing","Bends time near it"]});
+};
+if(!location.search.includes('manual')) scene();
+</script></body></html>

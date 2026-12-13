@@ -4,20 +4,30 @@ import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.GestureDescription
 import android.content.Intent
 import android.graphics.Bitmap
+import android.graphics.Color
 import android.graphics.Path
+import android.graphics.PixelFormat
 import android.graphics.Rect
+import android.graphics.RectF
+import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.util.Base64
 import android.view.Display
+import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
+import android.widget.TextView
+import android.widget.Toast
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.util.concurrent.Executors
+import kotlin.math.min
 
 /**
  * Lets Jarvis see and operate the screen of any app, once the user switches it on under
@@ -28,10 +38,24 @@ class JarvisAccessibilityService : AccessibilityService() {
     companion object {
         @Volatile
         var instance: JarvisAccessibilityService? = null
+
+        /** Events from the board shown over another app (quiz answered, list ticked...). MainActivity sets this. */
+        @Volatile
+        var boardEventSink: ((String) -> Unit)? = null
     }
 
     private var nodes = ArrayList<AccessibilityNodeInfo>()   // elements of the last read, by index
     private val exec = Executors.newSingleThreadExecutor()
+    private val main = Handler(Looper.getMainLooper())
+    private var drawOverlay: DrawOverlay? = null
+    private var drawCapturing = false
+    private var answerBubble: View? = null
+    private var explain: ExplainOverlay? = null
+    private var ink: InkOverlay? = null
+    private var cursor: AiCursor? = null
+    private var guideRect: Rect? = null
+    private var guideCb: ((JSONObject) -> Unit)? = null
+    private var guideTimeout: Runnable? = null
 
     override fun onServiceConnected() {
         super.onServiceConnected()
@@ -40,19 +64,275 @@ class JarvisAccessibilityService : AccessibilityService() {
 
     override fun onUnbind(intent: Intent?): Boolean {
         instance = null
+        try { drawOverlay?.hide() } catch (e: Exception) {}
+        try { hideExplain() } catch (e: Exception) {}
+        try { hideInk() } catch (e: Exception) {}
+        try { endGuide(null) } catch (e: Exception) {}
+        try { cursor?.release() } catch (e: Exception) {}
+        cursor = null
+        try { answerBubble?.let { removeOverlayWindow(it) } } catch (e: Exception) {}
+        answerBubble = null
         try { HandsControlService.stop(this) } catch (e: Exception) {}
         return super.onUnbind(intent)
     }
 
     override fun onDestroy() {
         instance = null
+        try { cursor?.release() } catch (e: Exception) {}
+        cursor = null
+        try { drawOverlay?.hide() } catch (e: Exception) {}
+        try { hideExplain() } catch (e: Exception) {}
+        try { hideInk() } catch (e: Exception) {}
+        try { answerBubble?.let { removeOverlayWindow(it) } } catch (e: Exception) {}
+        answerBubble = null
         try { HandsControlService.stop(this) } catch (e: Exception) {}
         super.onDestroy()
     }
 
-    override fun onAccessibilityEvent(event: AccessibilityEvent?) {}
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        val e = event ?: return
+        // A scroll moves what the ink marks were drawn on, so they fade out instead of pointing at the wrong place.
+        if (e.eventType == AccessibilityEvent.TYPE_VIEW_SCROLLED) { try { ink?.marksOff() } catch (_: Exception) {} }
+        val gr = guideRect ?: return
+        if (e.eventType != AccessibilityEvent.TYPE_VIEW_CLICKED) return
+        var hit = false
+        try {
+            val src = e.source
+            if (src != null) {
+                val r = Rect(); src.getBoundsInScreen(r)
+                val big = Rect(gr); big.inset(-dp(14), -dp(14))
+                hit = Rect.intersects(r, big)
+            }
+        } catch (_: Exception) {}
+        endGuide(JSONObject().put("ok", true).put("clicked", true).put("on_target", hit).put("message",
+            if (hit) "The user tapped the highlighted element. Read the screen again for the next step."
+            else "The user tapped somewhere else, not on the highlighted element. Read the screen again to see where they are."))
+    }
+
+    // ---------------------------------------------------------------- "shows you how": ring + caption on the real screen
+
+    private fun endGuide(result: JSONObject?) {
+        guideTimeout?.let { main.removeCallbacks(it) }
+        guideTimeout = null
+        try { cursor?.clearGuide() } catch (_: Exception) {}
+        guideRect = null
+        val cb = guideCb
+        guideCb = null
+        if (result != null) cb?.invoke(result)
+    }
+
+    private fun guideRectFor(a: JSONObject): Rect? {
+        val idx = a.optInt("index", -1)
+        if (idx >= 0 && idx < nodes.size) {
+            val r = Rect(); nodes[idx].getBoundsInScreen(r)
+            if (r.width() > 0 && r.height() > 0) return r
+        }
+        val txt = a.optString("text")
+        if (txt.isNotBlank()) {
+            val root = rootInActiveWindow
+            val found = root?.findAccessibilityNodeInfosByText(txt)
+            val n = found?.firstOrNull { it.isVisibleToUser }
+            if (n != null) { val r = Rect(); n.getBoundsInScreen(r); if (r.width() > 0 && r.height() > 0) return r }
+        }
+        if (a.has("x") && a.has("y")) {
+            val x = a.optInt("x"); val y = a.optInt("y")
+            return Rect(x - dp(34), y - dp(34), x + dp(34), y + dp(34))
+        }
+        return null
+    }
+
+    private fun guideLabelFor(a: JSONObject): String {
+        val l = a.optString("label")
+        if (l.isNotBlank()) return l.trim().take(18)
+        try {
+            val idx = a.optInt("index", -1)
+            if (idx >= 0 && idx < nodes.size) {
+                val n = nodes[idx]
+                val t = (n.text?.toString() ?: n.contentDescription?.toString() ?: "").trim()
+                if (t.isNotEmpty()) return t.take(18)
+            }
+        } catch (_: Exception) {}
+        return a.optString("text").trim().take(18)
+    }
+
+    private fun startGuide(a: JSONObject, cb: (JSONObject) -> Unit) {
+        main.post {
+            endGuide(JSONObject().put("ok", true).put("clicked", false).put("message", "Replaced by a new highlight."))
+            val r = guideRectFor(a)
+            if (r == null) { cb(bad("Could not find that element on the screen. Call read_screen_elements and give its index.")); return@post }
+            val wait = a.optBoolean("wait_for_tap", true)
+            val g = cursor ?: AiCursor(this).also { cursor = it }
+            if (!g.point(RectF(r), guideLabelFor(a), a.optString("caption"))) { cb(bad("Could not draw on the screen.")); return@post }
+            if (!wait) {
+                guideCb = null
+                val t = Runnable { endGuide(null) }
+                guideTimeout = t
+                main.postDelayed(t, 8000)
+                cb(ok("Highlighted it for 8 seconds."))
+                return@post
+            }
+            guideRect = r
+            guideCb = cb
+            val t = Runnable { endGuide(JSONObject().put("ok", true).put("clicked", false).put("message", "The user did not tap yet (waited 90 seconds). Ask if they need help or want to skip this step.")) }
+            guideTimeout = t
+            main.postDelayed(t, 90000)
+        }
+    }
 
     override fun onInterrupt() {}
+
+    // ---------------------------------------------------------------- JARVIS cursor: it glides to what it touches, then taps
+
+    fun releaseCursor() {
+        try { cursor?.release() } catch (e: Exception) {}
+        cursor = null
+    }
+
+    private fun cursorEnabled(): Boolean =
+        try { getSharedPreferences("jarvis", MODE_PRIVATE).getBoolean("ai_cursor", true) } catch (e: Exception) { true }
+
+    private fun cursorOrNull(): AiCursor? {
+        if (!cursorEnabled()) return null
+        return cursor ?: AiCursor(this).also { cursor = it }
+    }
+
+    /** Glide the cursor to [r], press, then run [perform] (the real tap). With no cursor (off, or no overlay) it just runs. */
+    private fun cursorTap(r: Rect?, perform: () -> Unit) {
+        main.post {
+            val c = cursorOrNull()
+            if (r == null || c == null || !c.tap(r.exactCenterX(), r.exactCenterY(), perform)) perform()
+        }
+    }
+
+    private fun cursorDrag(x1: Float, y1: Float, x2: Float, y2: Float, ms: Long, perform: () -> Unit) {
+        main.post {
+            val c = cursorOrNull()
+            if (c == null || !c.drag(x1, y1, x2, y2, ms, perform)) perform()
+        }
+    }
+
+    private fun safe(cb: (JSONObject) -> Unit, f: () -> Unit) {
+        try { f() } catch (e: Exception) { cb(bad("Screen action failed: ${e.message ?: e.javaClass.simpleName}")) }
+    }
+
+    private fun boundsOf(n: AccessibilityNodeInfo): Rect? {
+        val r = Rect()
+        n.getBoundsInScreen(r)
+        return if (r.width() > 0 && r.height() > 0) r else null
+    }
+
+    private fun textTargetRect(text: String, exact: Boolean): Rect? {
+        if (text.isBlank()) return null
+        val root = rootInActiveWindow ?: return null
+        val found = root.findAccessibilityNodeInfosByText(text)
+        if (found.isNullOrEmpty()) return null
+        val lower = text.trim().lowercase()
+        val exactHit = found.firstOrNull {
+            (it.text?.toString() ?: it.contentDescription?.toString() ?: "").trim().lowercase() == lower
+        }
+        val pick = exactHit ?: (if (exact) null else found[0]) ?: return null
+        return boundsOf(clickableAncestor(pick) ?: pick)
+    }
+
+    private fun elementRect(index: Int): Rect? {
+        if (index < 0 || index >= nodes.size) return null
+        val n = nodes[index]
+        return boundsOf(clickableAncestor(n) ?: n)
+    }
+
+    private fun typeTargetRect(): Rect? {
+        val root = rootInActiveWindow ?: return null
+        var t = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
+        if (t == null || !t.isEditable) t = firstEditable(root)
+        return if (t != null) boundsOf(t) else null
+    }
+
+    /** x1, y1, x2, y2 of the swipe a scroll in [dir] stands for, or null for an unknown direction. */
+    private fun scrollPath(dir: String): FloatArray? {
+        val dm = resources.displayMetrics
+        val w = dm.widthPixels.toFloat()
+        val h = dm.heightPixels.toFloat()
+        return when (dir) {
+            "down" -> floatArrayOf(w / 2, h * 0.70f, w / 2, h * 0.30f)
+            "up" -> floatArrayOf(w / 2, h * 0.30f, w / 2, h * 0.70f)
+            "left" -> floatArrayOf(w * 0.30f, h / 2, w * 0.70f, h / 2)
+            "right" -> floatArrayOf(w * 0.70f, h / 2, w * 0.30f, h / 2)
+            else -> null
+        }
+    }
+
+    // ---------------------------------------------------------------- "explains anything": the draw board over any app
+
+    /** Shows (or replaces) the board as a bottom sheet over the current app. [json] is {"mode":"draw","payload":{...}}. Main thread. */
+    fun showExplain(json: String): Boolean {
+        val existing = explain
+        if (existing != null && existing.isShowing) return existing.show(json)
+        val o = ExplainOverlay(this, { ev -> boardEventSink?.invoke(ev) }, { explain = null })
+        explain = o
+        val ok = o.show(json)
+        if (!ok) explain = null
+        return ok
+    }
+
+    fun hideExplain() {
+        val o = explain ?: return
+        explain = null
+        try { o.hide() } catch (e: Exception) {}
+    }
+
+    // ---------------------------------------------------------------- the JARVIS ink layer (globe, bubble, HUD window)
+
+    /** Runs one ink command (see www/ink/ink.js, StonicInk.cmd) in the see-through layer over the current app. Main thread. */
+    fun runInk(rawJson: String): Boolean {
+        val json = inkPrepare(rawJson)
+        val existing = ink
+        if (existing != null && existing.isShowing) return existing.run(json)
+        val o = InkOverlay(this) { ink = null }
+        ink = o
+        val ok = o.run(json)
+        if (!ok) ink = null
+        return ok
+    }
+
+    /** Set by the last [runInk] when a mark asked for text that is not on screen; the brain reads it through the bridge. */
+    @Volatile var inkNote: String = ""
+
+    /**
+     * Fills in what only the phone knows before a command goes to the page: the boxes of the text on screen (so windows
+     * keep off it) and, for every mark that names a piece of text, the line boxes of that text.
+     */
+    private fun inkPrepare(json: String): String {
+        val o = try { JSONObject(json) } catch (e: Exception) { return json }
+        val op = o.optString("op")
+        if (op != "explain" && op != "mark") return json
+        inkNote = ""
+        val d = resources.displayMetrics.density
+        val root = try { rootInActiveWindow } catch (e: Exception) { null }
+        val missing = ArrayList<String>()
+        fun fix(m: JSONObject) {
+            if (m.has("rect") || m.has("rects")) return
+            val t = m.optString("text")
+            if (t.isBlank()) return
+            val rs = InkScreen.textRects(root, t, d)
+            if (rs.length() > 0) m.put("rects", rs) else missing.add(t)
+        }
+        try {
+            if (op == "mark") fix(o) else {
+                val steps = o.optJSONArray("steps")
+                if (steps != null) for (i in 0 until steps.length()) steps.optJSONObject(i)?.optJSONObject("mark")?.let { fix(it) }
+                val dm = resources.displayMetrics
+                o.put("busy", InkScreen.busyRects(root, d, dm.widthPixels, dm.heightPixels))
+            }
+        } catch (e: Exception) { return json }
+        if (missing.isNotEmpty()) inkNote = "Could not find this text on screen, so it was not marked: " + missing.joinToString("; ") { "\"$it\"" } + "."
+        return o.toString()
+    }
+
+    fun hideInk() {
+        val o = ink ?: return
+        ink = null
+        try { o.hide() } catch (e: Exception) {}
+    }
 
     // ---------------------------------------------------------------- hands touch overlay
 
@@ -65,8 +345,118 @@ class JarvisAccessibilityService : AccessibilityService() {
         }
     }
 
+    fun updateOverlayWindow(v: View, p: WindowManager.LayoutParams) {
+        try { (getSystemService(WINDOW_SERVICE) as WindowManager).updateViewLayout(v, p) } catch (e: Exception) {}
+    }
+
     fun removeOverlayWindow(v: View) {
         try { (getSystemService(WINDOW_SERVICE) as WindowManager).removeView(v) } catch (e: Exception) {}
+    }
+
+    private fun dp(v: Int): Int = (resources.displayMetrics.density * v + 0.5f).toInt()
+
+    fun openDrawOverlay() {
+        if (Build.VERSION.SDK_INT < 30) {
+            Toast.makeText(this, "Screen drawing needs Android 11 or newer.", Toast.LENGTH_LONG).show()
+            return
+        }
+        if (drawOverlay != null || drawCapturing) return
+        drawCapturing = true
+        captureFull { bmp ->
+            drawCapturing = false
+            if (drawOverlay != null) {
+                try { bmp?.recycle() } catch (e: Exception) {}
+                return@captureFull
+            }
+            if (bmp == null) {
+                Toast.makeText(this, "Screen capture failed. Wait a second and tap DRAW again.", Toast.LENGTH_LONG).show()
+                return@captureFull
+            }
+            val overlay = DrawOverlay(this, bmp) { drawOverlay = null }
+            drawOverlay = overlay
+            if (!overlay.show()) drawOverlay = null
+        }
+    }
+
+    private fun captureFull(cb: (Bitmap?) -> Unit) {
+        if (Build.VERSION.SDK_INT < 30) { cb(null); return }
+        takeScreenshot(Display.DEFAULT_DISPLAY, exec, object : TakeScreenshotCallback {
+            override fun onSuccess(screenshot: ScreenshotResult) {
+                var out: Bitmap? = null
+                try {
+                    val hb = screenshot.hardwareBuffer
+                    val hw = Bitmap.wrapHardwareBuffer(hb, screenshot.colorSpace)
+                    hb.close()
+                    out = hw?.copy(Bitmap.Config.ARGB_8888, false)
+                } catch (e: Exception) {
+                    out = null
+                }
+                main.post { cb(out) }
+            }
+
+            override fun onFailure(errorCode: Int) {
+                main.post { cb(null) }
+            }
+        })
+    }
+
+    fun startDrawExplain(path: String) {
+        val i = Intent(this, MainActivity::class.java).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
+            putExtra("draw_image", path)
+        }
+        startActivity(i)
+    }
+
+    fun showAnswerBubble(text: String) {
+        main.post {
+            answerBubble?.let { removeOverlayWindow(it) }
+            answerBubble = null
+            val clean = if (text.length > 900) text.take(900) + "…" else text
+            val tv = TextView(this).apply {
+                this.text = clean
+                setTextColor(Color.WHITE)
+                textSize = 15f
+                setLineSpacing(0f, 1.15f)
+                setPadding(dp(18), dp(14), dp(18), dp(14))
+                background = GradientDrawable().apply {
+                    setColor(0xF21A211C.toInt())
+                    cornerRadius = dp(18).toFloat()
+                    setStroke(dp(1), 0xFF3C7253.toInt())
+                }
+                elevation = dp(8).toFloat()
+                isClickable = true
+                setOnClickListener {
+                    answerBubble?.let { removeOverlayWindow(it) }
+                    answerBubble = null
+                }
+            }
+            val sw = resources.displayMetrics.widthPixels
+            val width = min(sw - dp(48), dp(520)).coerceAtLeast(dp(240))
+            val lp = WindowManager.LayoutParams(
+                width,
+                WindowManager.LayoutParams.WRAP_CONTENT,
+                WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                    WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
+                PixelFormat.TRANSLUCENT
+            ).apply {
+                gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+                y = (resources.displayMetrics.heightPixels * 0.56f).toInt()
+            }
+            try {
+                (getSystemService(WINDOW_SERVICE) as WindowManager).addView(tv, lp)
+                answerBubble = tv
+            } catch (e: Exception) {
+                return@post
+            }
+            main.postDelayed({
+                if (answerBubble === tv) {
+                    removeOverlayWindow(tv)
+                    answerBubble = null
+                }
+            }, 30000)
+        }
     }
 
     /** One tap (or a held press) at physical screen pixels from the hand cursor. */
@@ -110,21 +500,49 @@ class JarvisAccessibilityService : AccessibilityService() {
         try {
             when (name) {
                 "read" -> cb(read(a.optInt("max", 90)))
-                "tap_text" -> cb(tapText(a.optString("text"), a.optBoolean("exact", false)))
-                "tap_element" -> cb(tapElement(a.optInt("index", -1)))
+                "tap_text" -> {
+                    val txt = a.optString("text")
+                    val exact = a.optBoolean("exact", false)
+                    cursorTap(textTargetRect(txt, exact)) { safe(cb) { cb(tapText(txt, exact)) } }
+                }
+                "tap_element" -> {
+                    val idx = a.optInt("index", -1)
+                    cursorTap(elementRect(idx)) { safe(cb) { cb(tapElement(idx)) } }
+                }
                 "tap_xy" -> {
                     if (!a.has("x") || !a.has("y")) cb(bad("x and y are needed."))
-                    else gesture(a.optDouble("x").toFloat(), a.optDouble("y").toFloat(), -1f, -1f, 60L, cb)
+                    else {
+                        val x = a.optDouble("x").toFloat()
+                        val y = a.optDouble("y").toFloat()
+                        cursorTap(Rect(x.toInt() - 1, y.toInt() - 1, x.toInt() + 1, y.toInt() + 1)) {
+                            safe(cb) { gesture(x, y, -1f, -1f, 60L, cb) }
+                        }
+                    }
                 }
-                "swipe" -> gesture(
-                    a.optDouble("x1").toFloat(), a.optDouble("y1").toFloat(),
-                    a.optDouble("x2").toFloat(), a.optDouble("y2").toFloat(),
-                    a.optLong("ms", 300L).coerceIn(50L, 3000L), cb
-                )
-                "scroll" -> cb(scroll(a.optString("direction", "down")))
-                "type" -> cb(type(a.optString("text"), a.optBoolean("replace", false), a.optBoolean("submit", false)))
+                "swipe" -> {
+                    val x1 = a.optDouble("x1").toFloat()
+                    val y1 = a.optDouble("y1").toFloat()
+                    val x2 = a.optDouble("x2").toFloat()
+                    val y2 = a.optDouble("y2").toFloat()
+                    val ms = a.optLong("ms", 300L).coerceIn(50L, 3000L)
+                    cursorDrag(x1, y1, x2, y2, ms) { safe(cb) { gesture(x1, y1, x2, y2, ms, cb) } }
+                }
+                "scroll" -> {
+                    val dir = a.optString("direction", "down")
+                    val sp = scrollPath(dir)
+                    if (sp == null) cb(scroll(dir))
+                    else cursorDrag(sp[0], sp[1], sp[2], sp[3], 320L) { safe(cb) { cb(scroll(dir)) } }
+                }
+                "type" -> {
+                    val txt = a.optString("text")
+                    val rep = a.optBoolean("replace", false)
+                    val sub = a.optBoolean("submit", false)
+                    cursorTap(typeTargetRect()) { safe(cb) { cb(type(txt, rep, sub)) } }
+                }
                 "global" -> cb(global(a.optString("action")))
                 "screenshot" -> shot(cb)
+                "guide" -> startGuide(a, cb)
+                "guide_clear" -> { main.post { endGuide(JSONObject().put("ok", true).put("clicked", false).put("message", "Cleared.")) }; cb(ok("Cleared.")) }
                 else -> cb(bad("Unknown screen action: $name"))
             }
         } catch (e: Exception) {
@@ -318,6 +736,14 @@ class JarvisAccessibilityService : AccessibilityService() {
     }
 
     private fun shot(cb: (JSONObject) -> Unit) {
+        val c = cursor
+        if (c != null && c.isShowing) {
+            c.veil(true)
+            main.postDelayed({ shotNow { r -> main.post { c.veil(false) }; cb(r) } }, 90L)
+        } else shotNow(cb)
+    }
+
+    private fun shotNow(cb: (JSONObject) -> Unit) {
         if (Build.VERSION.SDK_INT < 30) {
             cb(bad("Looking at the screen needs Android 11 or newer."))
             return

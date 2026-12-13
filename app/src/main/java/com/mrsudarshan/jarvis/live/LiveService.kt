@@ -32,6 +32,12 @@ interface LiveSink {
     fun onLevel(mic: Float, out: Float)
 }
 
+/** The floating orb (OverlayOrbService) listens to the live session too. */
+interface OrbSink {
+    fun onState(state: String)
+    fun onLevel(mic: Float, out: Float)
+}
+
 class LiveConfig(
     val apiKey: String,
     val models: List<String>,
@@ -56,6 +62,7 @@ class LiveService : Service(), GeminiLiveClient.Listener {
         private const val PRE_CONNECT_MAX = 150          // ~3 s of 20 ms chunks
 
         @Volatile var sink: LiveSink? = null
+        @Volatile var orbSink: OrbSink? = null
         @Volatile var pending: LiveConfig? = null
         @Volatile private var instance: LiveService? = null
 
@@ -75,6 +82,7 @@ class LiveService : Service(), GeminiLiveClient.Listener {
 
         fun interrupt() { instance?.interruptSpeech() }
         fun sendText(t: String) { instance?.client?.sendText(t) }
+        fun sendFrame(jpeg: ByteArray) { instance?.client?.sendVideoFrame(jpeg) }
         fun toolResult(id: String, name: String, resultJson: String) { instance?.finishTool(id, name, resultJson) }
     }
 
@@ -160,7 +168,7 @@ class LiveService : Service(), GeminiLiveClient.Listener {
                     while (preConnect.size > PRE_CONNECT_MAX) preConnect.poll()
                 }
             },
-            onLevel = { mic, out -> sink?.onLevel(mic, out) },
+            onLevel = { mic, out -> sink?.onLevel(mic, out); orbSink?.onLevel(mic, out) },
             onSpeaking = { on ->
                 speaking = on
                 if (on) setState("speaking") else if (state == "speaking") setState("listening")
@@ -181,16 +189,18 @@ class LiveService : Service(), GeminiLiveClient.Listener {
         c.connect()
     }
 
+    private fun emitState(s: String) { sink?.onState(s); orbSink?.onState(s) }
+
     private fun setState(s: String) {
         if (state == s || stopped) return
         state = s
-        sink?.onState(s)
+        emitState(s)
     }
 
     private fun fail(code: String, detail: String) {
         sink?.onError(code, detail, true)
         shutdown(notify = false)
-        sink?.onState("error")
+        emitState("error")
     }
 
     private fun interruptSpeech() {
@@ -218,7 +228,7 @@ class LiveService : Service(), GeminiLiveClient.Listener {
         try { engine?.release() } catch (_: Exception) {}
         engine = null
         try { wakeLock?.let { if (it.isHeld) it.release() } } catch (_: Exception) {}
-        if (notify) sink?.onState("idle")
+        if (notify) emitState("idle")
         instance = null
         try { stopForeground(true) } catch (_: Exception) {}
         stopSelf()
@@ -279,7 +289,7 @@ class LiveService : Service(), GeminiLiveClient.Listener {
 
     override fun onError(code: String, detail: String, fatal: Boolean) {
         sink?.onError(code, detail, fatal)
-        if (fatal) { shutdown(notify = false); sink?.onState("error") }
+        if (fatal) { shutdown(notify = false); emitState("error") }
     }
 
     override fun onToolCall(callId: String, name: String, args: JSONObject) {
