@@ -18,6 +18,15 @@
     return J.t("chatSystem");
   }
 
+  function hello() {
+    var name = "";
+    try { name = (J.settings.get().userName || "").trim(); } catch (e) {}
+    var h = new Date().getHours(), k = h < 5 ? "phHelloNight" : h < 12 ? "phHelloMorning" : h < 17 ? "phHelloAfternoon" : "phHelloEvening";
+    var chips = ["phChip1", "phChip2", "phChip3", "phChip4"].map(function (c) { return '<button type="button" class="chip" data-say="' + esc(J.t(c)) + '">' + esc(J.t(c)) + "</button>"; }).join("");
+    return '<div class="phoneHello"><div class="spark"><img src="img/logo.png" alt="StonicX"></div><h1>' +
+      esc(J.t(k) + (name ? ", " + name : "")) + '</h1><div class="chips">' + chips + "</div></div>";
+  }
+
   var C = J.chat = {
     isOpen: function () { return !$("chatPage").hidden; },
     open: function () {
@@ -32,19 +41,29 @@
       C.render();
     },
     close: function () {
+      if (document.documentElement.classList.contains("phoneui")) { $("chatMenu").hidden = true; return; }   // the phone layout's home is the chat
       $("chatPage").hidden = true;
       $("chatMenu").hidden = true;
     },
     render: function () {
       var list = $("chatList");
       var atBottom = list.scrollHeight - list.scrollTop - list.clientHeight < 60;
+      var phone = document.documentElement.classList.contains("phoneui");
+      var md = J.md && J.md.render;
       var rows = (J.log || []).map(function (m) {
         var role = m.role === "jarvis" ? "jarvis" : (m.role === "user" ? "user" : "sys");
-        if (role === "sys") return '<div class="msg sys">' + esc(m.text) + "</div>";
+        if (role === "sys") {
+          if (!phone) return '<div class="msg sys">' + esc(m.text) + "</div>";
+          var one = String(m.text).split("\n")[0].slice(0, 90);
+          return '<div class="msg sys"><details><summary>⚙ ' + esc(one) + "</summary><pre>" + esc(String(m.text).slice(0, 3000)) + "</pre></details></div>";
+        }
+        if (role === "jarvis" && md) return '<div class="msg jarvis"><span class="who">' + esc(who(role)) + '</span><div class="md">' + md(m.text) + "</div></div>";
         return '<div class="msg ' + role + '"><span class="who">' + esc(who(role)) + "</span>" + esc(m.text) + "</div>";
       });
-      if (live) rows.push('<div class="msg jarvis live" id="chatLive"><span class="who">' + esc(who("jarvis")) + "</span>" + esc(live) + "</div>");
-      if (!rows.length) rows.push('<div class="hint">' + esc(J.t("chatEmpty")) + "</div>");
+      if (live) rows.push('<div class="msg jarvis live" id="chatLive"><span class="who">' + esc(who("jarvis")) + '</span><div class="md">' + (md ? md(live) : esc(live)) + "</div></div>");
+      else if (J.app && J.app.busy && J.app.busy() && phone) rows.push('<div class="msg jarvis typing"><span class="dots"><i></i><i></i><i></i></span></div>');
+      if (!rows.length && phone) rows.push(hello());
+      else if (!rows.length) rows.push('<div class="hint">' + esc(J.t("chatEmpty")) + "</div>");
       list.innerHTML = rows.join("");
       if (atBottom || live) list.scrollTop = list.scrollHeight;
       C.tray();
@@ -78,14 +97,36 @@
       inp.value = "";
       inp.style.height = "";
       $("chatMenu").hidden = true;
-      J.app.handleText(text);
+      var phone = document.documentElement.classList.contains("phoneui");
+      J.app.handleText(text, undefined, { silent: phone && !J.settings.get().phoneSpeak });
     },
   };
 
   function init() {
     $("chatBtn").addEventListener("click", function () { C.open(); });
     $("chatClose").addEventListener("click", function () { C.close(); });
-    $("chatForm").addEventListener("submit", function (e) { e.preventDefault(); C.send(); });
+    $("chatForm").addEventListener("submit", function (e) {
+      e.preventDefault();
+      var phone = document.documentElement.classList.contains("phoneui");
+      if (phone && !$("chatIn").value.trim() && J.app.busy() && !(J.attach && J.attach.count())) { J.app.interrupt(); return; }   // the send button is a stop button while she works
+      C.send();
+    });
+    function sendState() {
+      var b = $("chatSend"); if (!b) return;
+      b.classList.toggle("stop", !!(J.app.busy && J.app.busy()) && !$("chatIn").value.trim());
+    }
+    J.on("state", function () { sendState(); if (C.isOpen() && document.documentElement.classList.contains("phoneui")) C.render(); });
+    $("chatIn").addEventListener("input", sendState);
+    $("chatList").addEventListener("click", function (e) {
+      var chip = e.target.closest && e.target.closest(".chip[data-say]");
+      if (chip) { J.app.handleText(chip.getAttribute("data-say"), undefined, { silent: !J.settings.get().phoneSpeak }); return; }
+      var a = e.target.closest && e.target.closest("a[href]");
+      if (a) {
+        e.preventDefault();
+        var n = J.native(); var href = a.getAttribute("href");
+        try { if (n && n.openExternal) n.openExternal(href); else window.open(href, "_blank"); } catch (x) {}
+      }
+    });
     $("chatIn").addEventListener("keydown", function (e) {
       if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); C.send(); }
     });
@@ -156,7 +197,7 @@
         var el = $("chatLive");
         if (el) {
           el.textContent = "";
-          el.innerHTML = '<span class="who">' + esc(who("jarvis")) + "</span>" + esc(live);
+          el.innerHTML = '<span class="who">' + esc(who("jarvis")) + '</span><div class="md">' + (J.md ? J.md.render(live) : esc(live)) + "</div>";
           var list = $("chatList"); list.scrollTop = list.scrollHeight;
         } else C.render();
       }

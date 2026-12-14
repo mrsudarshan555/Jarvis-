@@ -24,6 +24,7 @@
     try { return !!JSON.parse(n.screenStatus()).enabled; } catch (e) { return false; }
   }
   function off() {
+    try { var n = native(); if (n && JSON.parse(n.screenStatus()).listed) return "ERROR: the StonicX screen-control switch is ON in Android Settings but Android has not connected it (usually because the phone's battery manager stopped the app). Do not ask for it to be switched on again; tell the user to open Settings > Accessibility > StonicX once and switch it off and on, and to set StonicX battery use to Unrestricted / allow auto-start so it stays connected."; } catch (e) {}
     return "ERROR: screen control is off. Tell the user to switch on 'StonicX screen control' in Android Settings > Accessibility; you can open that page with run_tool phone_open_settings {page: accessibility, immediate: true}.";
   }
   function call(name, args, timeoutMs) {

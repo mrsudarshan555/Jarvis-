@@ -73,7 +73,7 @@ const AV = (() => {
 
   function dotted(name) {
     const up = String(name).toUpperCase();
-    if (/^[A-Z0-9]{2,10}$/.test(up)) return up.split("").join(".") + ".";
+    if (/^[A-Z0-9]{2,10}$/.test(up)) return up.split("").join(".");
     return up;
   }
 

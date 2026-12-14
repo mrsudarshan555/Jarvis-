@@ -195,6 +195,7 @@ class InkOverlay(
         pending.clear()
         try { svc.removeOverlayWindow(f) } catch (e: Exception) {}
         try { f.removeAllViews(); w?.destroy() } catch (e: Exception) {}
+        try { OverlayOrbService.setHidden(false) } catch (e: Exception) {}
         onClosed()
     }
 

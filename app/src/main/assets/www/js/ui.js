@@ -47,6 +47,7 @@
       clearTimeout(toastT); toastT = setTimeout(function () { el.classList.remove("on"); }, 2200);
     },
     loadFace: function (id) {
+      if (document.documentElement.classList.contains("phoneui")) return;   // phone layout: no animation running behind the chat
       if (!window.JBus.FACES.some(function (f) { return f.id === id; })) id = "board";
       var s = J.settings.get();
       var q = [];
@@ -256,6 +257,8 @@
         ["memory", t("tabMemory"), t("setMemoryDesc")]
       ] },
       { title: t("setGroupSystem"), cards: [
+        ["layout", t("setLayout"), J.layout && J.layout.mode() === "phone" ? t("setLayoutPhone") : t("setLayoutTv")],
+        ["files", t("setFiles"), J.fs && J.fs.allFiles().granted ? t("setFilesOn") : t("setFilesOff")],
         ["overlay", t("setOverlay"), t("setOverlayDesc")],
         ["face", t("tabFace"), t("setFaceDesc")],
         ["log", t("tabLog"), t("setLogDesc")]
@@ -316,6 +319,11 @@
       b.addEventListener("click", function () {
         var card = b.getAttribute("data-card");
         if (card === "overlay") { UI.overlayToggle(); return; }
+        if (card === "layout") { document.getElementById("panel").hidden = true; J.layout.toggle(); return; }
+        if (card === "files") {
+          if (J.fs && J.fs.allFiles(true).granted) UI.toast(t("setFilesOn")); else if (J.fs) J.fs.requestAccess();
+          return;
+        }
         if (card === "skills") {
           UI.openPanel("build");
           setTimeout(function () {
@@ -557,11 +565,14 @@
       '<div class="row" style="margin-top:10px"><button class="btn" id="mSave">' + esc(t("memSave")) + '</button><button class="btn warn" id="mReset">' + esc(t("memReset")) + '</button></div>' +
       '<div class="row"><div class="grow"><input id="mQ" type="text" placeholder="' + esc(t("memSearchPh")) + '"></div><button class="btn alt" id="mFind">' + esc(t("memFind")) + '</button></div>' +
       '<pre class="res" id="mRes" hidden></pre>' +
+      '<div class="row" style="margin-top:12px"><label class="grow"><input type="checkbox" id="mLearn"' + (J.settings.get().autoLearn !== false ? " checked" : "") + '> ' + esc(t("memAutoLearn")) + '</label></div>' +
+      '<div class="hint">' + esc(t("memAutoLearnHint")) + '</div>' +
       '<div class="hint" style="margin-top:16px"><b>' + esc(t("safTitle")) + '</b> · ' + esc(t("safHint")) + '</div>' +
       safList +
       '<div class="row" style="margin-top:8px"><button class="btn alt" id="mSafAdd">' + esc(t("safConnect")) + '</button></div>';
     $("mText").value = (await J.vault.read(curPath)) || "";
     $("mSel").addEventListener("change", function () { tabMemory.cur = $("mSel").value; tabMemory(body); });
+    $("mLearn").addEventListener("change", function () { J.settings.save({ autoLearn: $("mLearn").checked }); });
     $("mSave").addEventListener("click", async function () { await J.vault.write(curPath, $("mText").value); UI.toast(t("saved")); });
     $("mReset").addEventListener("click", async function () { await J.vault.resetBootFile(); UI.toast(t("memResetDone")); tabMemory(body); });
     $("mFind").addEventListener("click", async function () {

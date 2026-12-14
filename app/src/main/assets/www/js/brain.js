@@ -3,7 +3,9 @@
   "use strict";
   var J = window.J;
   var HKEY = "jarvis.history.v1";
-  var MAX_CTX = 24;          // messages of past conversation sent with each turn
+  var MAX_CTX = 40;          // messages of past conversation sent word for word with each turn
+  var MAX_STORE = 160;       // messages kept on the phone; older ones are folded into a short digest
+  var SKEY = "jarvis.history.digest.v1";
   var MAX_ROUNDS = 14;       // tool-call rounds per turn (screen tasks need many small steps)
 
   var TOOLS = [
@@ -202,8 +204,26 @@
   }
 
   var history = J.ls.get(HKEY, []);
-  var noTools = {};          // model -> true when it rejected tools
-  function persistHistory() { try { J.ls.set(HKEY, history); } catch (e) {} }
+  var stored = J.ls.get(SKEY, "");          // digest of messages that fell off the end of the stored history
+  var noTools = {};          // model -> time it rejected tools (forgotten after 10 minutes, so one bad answer is not forever)
+  function toolsOff(model) { var t = noTools[model]; if (t && Date.now() - t > 600000) { delete noTools[model]; t = 0; } return !!t; }
+  function persistHistory() { try { J.ls.set(HKEY, history); J.ls.set(SKEY, stored); } catch (e) {} }
+  function oneLine(s, n) { s = String(s == null ? "" : s).replace(/\[tools used:[^\]]*\]/g, "").replace(/\s+/g, " ").trim(); return s.length > n ? s.slice(0, n - 1) + "…" : s; }
+  // fold messages into the long-term digest: one short line each, newest kept when it grows too long
+  function fold(msgs) {
+    var add = msgs.map(function (m) { return (m.role === "user" ? "User: " : "You: ") + oneLine(m.content, 150); }).join("\n");
+    stored = (stored ? stored + "\n" : "") + add;
+    if (stored.length > 5000) stored = stored.slice(-5000).replace(/^[^\n]*\n/, "");
+  }
+  function trimStore() { if (history.length > MAX_STORE) { fold(history.slice(0, history.length - MAX_STORE)); history = history.slice(-MAX_STORE); } }
+  // what happened before the word-for-word window: the stored digest plus one line per older message
+  function digest(windowSize) {
+    var old = windowSize ? history.slice(0, Math.max(0, history.length - windowSize)) : history.slice();
+    var lines = old.map(function (m) { return (m.role === "user" ? "User: " : "You: ") + oneLine(m.content, 150); }).join("\n");
+    var all = (stored ? stored + "\n" : "") + lines;
+    if (all.length > 3500) all = all.slice(-3500).replace(/^[^\n]*\n/, "");
+    return all;
+  }
   window.addEventListener("pagehide", persistHistory);
   document.addEventListener("visibilitychange", function () { if (document.visibilityState === "hidden") persistHistory(); });
 
@@ -213,12 +233,38 @@
     toolList: toolList,        // used by live.js to declare the same tools to Gemini Live
     runTool: runTool,          // ... and to run them
     history: function () { return history; },
-    clearHistory: function () { history = []; persistHistory(); },
+    clearHistory: function () { history = []; stored = ""; persistHistory(); },
+    // load a saved conversation as the current one (Chats > open)
+    setHistory: function (msgs) {
+      history = (msgs || []).filter(function (m) { return m && (m.role === "user" || m.role === "assistant") && typeof m.content === "string"; })
+        .map(function (m) { return { role: m.role, content: m.content }; });
+      stored = ""; trimStore(); persistHistory();
+    },
+    // the voice session (Gemini Live) talks to the user without going through ask(): it reports each finished line here,
+    // so typed chat and voice chat are one conversation
+    remember: function (role, text) {
+      text = String(text || "").trim();
+      if (!text || (role !== "user" && role !== "assistant")) return;
+      history.push({ role: role, content: clip(text, 4000) });
+      trimStore(); persistHistory();
+      if (role === "assistant") { try { J.emit("turn", { voice: true }); } catch (e) {} }
+    },
+    // plain-text recap of the conversation so far, for prompts that cannot carry message objects
+    recap: function (n) {
+      n = n || 16;
+      var d = digest(n);
+      var recent = history.slice(-n).map(function (m) { return (m.role === "user" ? "User: " : "You: ") + oneLine(m.content, 400); }).join("\n");
+      return (d ? "(older, short)\n" + d + "\n\n" : "") + "(latest, word for word)\n" + recent;
+    },
     // opts: {signal, onSentence(s)}; resolves with the final text
     ask: async function (text, opts) {
       opts = opts || {};
       var sys = opts.system || await J.persona.build();
       if (opts.extraNote) sys += "\n\n=== NOTE FOR THIS TURN (not from the user)\n" + opts.extraNote;
+      if (!opts.isolated) {
+        var dg = digest(MAX_CTX);
+        if (dg) sys += "\n\n=== EARLIER IN THIS CONVERSATION (short digest of what came before the messages below; use it when the user refers back)\n" + dg;
+      }
       var model = J.settings.active().model;
       var atts = opts.atts || [];
       var hasImages = atts.some(function (a) { return a.images && a.images.length; });
@@ -228,12 +274,12 @@
       function buildPast() {
         if (opts.isolated) return [];     // background work (jobs, agents) never reads or writes the chat
         var n = [MAX_CTX, 10, 4, 0][level], cl = [6000, 2000, 800, 0][level];
-        var p = (n ? history.slice(-n) : []).map(function (m) { return { role: m.role, content: clip(m.content, cl) }; });
+        var p = (n ? history.slice(-n) : []).map(function (m) { return { role: m.role, content: clip(m.content, cl) + (m.tools && cl >= 2000 ? "\n[tools used: " + clip(m.tools, 700) + "]" : "") }; });
         while (p.length && p[0].role !== "user") p.shift();
         return p;
       }
       var turn = [{ role: "user", content: userContent(text, atts) }];
-      var pending = "", final = "";
+      var pending = "", final = "", trail = [];
 
       function emitReady(force) {
         var t;
@@ -242,8 +288,20 @@
           if (opts.onSentence) opts.onSentence(t[0]);
         }
       }
+      function saveExchange(reply) {
+        if (opts.isolated || opts.skipSave) return;      // skipSave: the voice session already reports its own lines
+        // keep only the readable exchange in history, plus a one-line log of the tools used (so the next turn knows what was done)
+        history.push({ role: "user", content: clip(historyText(text, atts), 8000) });
+        var he = { role: "assistant", content: clip(reply || "(no reply)", 8000) };
+        if (trail.length) he.tools = trail.join("; ");      // kept beside the text, so the chat screen shows only the answer
+        history.push(he);
+        trimStore();
+        persistHistory();
+      }
+      var exhausted = true;
+      try {
       for (var round = 0; round < rounds; round++) {
-        var useTools = !noTools[model];
+        var useTools = !toolsOff(model);
         if (level >= 3) shortenFirst(turn[0], 24000);
         var msgs = [{ role: "system", content: sys }].concat(buildPast(), turn);
         var r;
@@ -266,7 +324,7 @@
             if (e.status === 413 || e.network) { var bf = new Error(J.t("errBigFinal")); bf.friendly = true; bf.detail = e.detail; throw bf; }
           }
           if (useTools && e && e.status && (e.status === 404 || e.status === 400) && /tool|function/.test(d)) {
-            noTools[model] = true;
+            noTools[model] = Date.now();
             J.addLog("sys", J.t("logNoTools"));
             round--; continue;
           }
@@ -279,6 +337,7 @@
             var c = r.calls[k], args = {};
             try { args = JSON.parse(c.function.arguments || "{}"); } catch (e) {}
             var out = await runTool(c.function.name, args, opts.ctx);
+            if (trail.length < 10) trail.push(c.function.name + (c.function.name === "run_tool" && args.name ? ":" + args.name : "") + " → " + oneLine(out, 90));
             turn.push({ role: "tool", tool_call_id: c.id, content: out });
           }
           continue;
@@ -287,17 +346,35 @@
         final = roundText || r.content || "";
         pending = final;
         emitReady(false);
+        exhausted = false;
         break;
       }
-      emitReady(true);
-      if (!opts.isolated) {
-        // keep only the readable exchange in history (no tool plumbing)
-        history.push({ role: "user", content: clip(historyText(text, atts), 8000) });
-        history.push({ role: "assistant", content: clip(final || "(no reply)", 8000) });
-        if (history.length > 60) history = history.slice(-60);
-        persistHistory();
+      // Ran out of tool rounds without ever answering: ask once more, with no tools, for a report of what was done and what is left.
+      if (exhausted && !final.trim()) {
+        turn.push({ role: "user", content: "[system] Tool-round limit reached. Do not call any more tools. In two or three short sentences say what you already did, what is still left, and what the user can say to continue." });
+        var rf = await callModel([{ role: "system", content: sys }].concat(buildPast(), turn), false, opts.signal, function () {}, { model: vModel || null });
+        final = rf.content || "";
+        pending = final;
+        emitReady(false);
       }
+      } catch (err) {
+        // A turn that is interrupted (the user spoke again) or fails must still be remembered, or the next message arrives with no context.
+        var why = err && err.name === "AbortError" ? "(I was interrupted before I could answer this.)" : "(I could not answer this: " + oneLine(err && (err.message || err), 100) + ")";
+        saveExchange((final || pending || "") ? oneLine(final || pending, 1500) + " " + why : why);
+        throw err;
+      }
+      emitReady(true);
+      saveExchange(final);
+      if (!opts.isolated && !opts.skipSave) { try { J.emit("turn", { user: text, reply: final }); } catch (e) {} }
       return final;
+    },
+    // one plain model call: no tools, nothing from or to the chat history. For small background jobs (auto-learn).
+    complete: async function (system, user, opts) {
+      opts = opts || {};
+      var out = "";
+      await callModel([{ role: "system", content: String(system || "") }, { role: "user", content: String(user || "") }],
+        false, opts.signal || null, function (t) { out += t; }, { model: opts.model || null });
+      return out;
     },
     // quick key/model check for the Settings "Test" button
     test: async function () {

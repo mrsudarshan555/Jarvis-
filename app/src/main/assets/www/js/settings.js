@@ -16,7 +16,7 @@
   var DEFAULTS = {
     provider: "custom",
     providers: {},            // per provider: {base, key, model}
-    face: "jarvisled",
+    face: "board",
     lang: "en",               // app language: English by default
     sttLang: "hi-IN",
     ttsEn: "en-GB",
@@ -40,10 +40,14 @@
     voiceFallback: false,     // when Gemini voice fails: stay quiet and show the error (true = phone voice)
     speak: true,
     welcome: true,
-    lite: false,              // performance mode only: fewer pixels, never a stretched half-size canvas
+    lite: true,               // performance mode only: fewer pixels, never a stretched half-size canvas
     faceSound: true,          // ai-visualizer thinking sound inside the face
     faceFps: false,           // little FPS readout on the face (diagnostics)
     faceSize: "fit",          // fit | large | small — how big the character sits on screen
+    layout: "tv",             // "tv" = wide board (default), "phone" = portrait chat
+    phoneTheme: "auto",       // phone layout: auto | dark | light
+    phoneSpeak: false,        // phone layout: also read typed replies aloud
+    autoLearn: true,          // save lasting facts from the chat by itself
     vertical: false,          // retired portrait home; the circuit board is the home again
     verticalPicked: true,     // old installs are migrated off the portrait home once
     wake: false,              // keep listening for "Hey StonicX" / "Hey Roamies" while the app is open
@@ -79,10 +83,15 @@
       cur.verticalPicked = true;
       renamed = true;
     }
+    // v1.19b: Android 9 lagged badly. Back to the circuit-board home, in the light (fewer pixels) mode, once.
+    if (!s.perfV2) {
+      cur.face = "board"; cur.lite = true; cur.perfV2 = true; cur.liteFixed = true;
+      renamed = true;
+    }
     if (renamed) { try { J.ls.set(KEY, cur); } catch (e) {} }
     // v1.7 and older had a "Lite" mode that rendered at half size and stretched
     // it 2x — that is exactly the blur the user saw. Reset it once.
-    if (s.lite && !s.liteFixed) {
+    if (s.lite && !s.liteFixed && s.perfV2) {
       cur.lite = false;
       cur.liteFixed = true;
       try { J.ls.set(KEY, cur); } catch (e) {}

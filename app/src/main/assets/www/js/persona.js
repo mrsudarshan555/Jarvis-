@@ -101,6 +101,7 @@
       var y = new Date(now.getTime() - 86400000);
       var tz = "";
       try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone; } catch (e) {}
+      if (J.custom && J.custom.ready) { try { await J.custom.ready; } catch (e) {} }
       var prof = J.projects ? await J.projects.profile() : { preferredName: "Sudarshan" };
       var boot = await J.vault.read("CLAUDE.md");
       if (boot == null) { await J.vault.seed(); boot = (await J.vault.read("CLAUDE.md")) || ""; }
@@ -121,6 +122,10 @@
         J.artifact ? "=== " + ARTIFACT_NOTE : "",
         J.code ? "=== " + CODE_NOTE : "",
         J.reg ? "=== " + TOOLS_NOTE : "",
+        J.guide ? "=== " + J.guide.routing() : "",
+        J.guide ? "=== " + J.guide.apiNote() : "",
+        J.guide ? "=== " + J.guide.chatNote() : "",
+        J.guide && J.guide.agentNote ? "=== " + J.guide.agentNote() : "",
         "=== " + APP_NOTE,
         J.reg ? "=== " + SKILLS_NOTE : "",
         J.reg && J.projects ? "=== " + PROJECT_NOTE : "",
@@ -134,6 +139,7 @@
         "--- VAULT-INDEX.md ---", clip(idx, 6000),
         "--- Active Priorities.md ---", clip(act, 4000)];
       if (yd != null) parts.push("--- Yesterday's daily note (" + dailyPath(y) + ") ---", clip(yd, 3000));
+      if (td != null) parts.push("--- Today's daily note (" + dailyPath(now) + ") ---", clip(td, 4000));
       var me = J.settings.get();
       if (me.userName) parts.push("Call the user \"" + me.userName + "\".");
       return parts.join("\n");

@@ -2,7 +2,12 @@ package com.mrsudarshan.jarvis
 
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.GestureDescription
+import android.content.ComponentName
+import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.provider.Settings
+import android.os.SystemClock
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.Path
@@ -42,6 +47,42 @@ class JarvisAccessibilityService : AccessibilityService() {
         /** Events from the board shown over another app (quiz answered, list ticked...). MainActivity sets this. */
         @Volatile
         var boardEventSink: ((String) -> Unit)? = null
+
+        /** True when the switch for this service is ON in Android's Accessibility settings (even if Android has not connected it yet). */
+        fun listedEnabled(ctx: Context): Boolean {
+            return try {
+                val cr = ctx.contentResolver
+                if (Settings.Secure.getInt(cr, Settings.Secure.ACCESSIBILITY_ENABLED, 0) != 1) return false
+                val me = ComponentName(ctx, JarvisAccessibilityService::class.java)
+                (Settings.Secure.getString(cr, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES) ?: "").split(':').any { ComponentName.unflattenFromString(it) == me }
+            } catch (e: Exception) { false }
+        }
+
+        /**
+         * The connected service, or null. The switch can be ON in Settings while the service is not connected for a moment (the phone's
+         * battery manager stopped the app, the app was updated or restarted): then wait a few seconds for Android to reconnect it, and,
+         * if this app was given WRITE_SECURE_SETTINGS once (adb shell pm grant com.mrsudarshan.jarvis android.permission.WRITE_SECURE_SETTINGS),
+         * flip the switch off and on again by itself. Never call this on the main thread (it can wait).
+         */
+        fun await(ctx: Context, ms: Long = 4000): JarvisAccessibilityService? {
+            instance?.let { return it }
+            if (!listedEnabled(ctx)) return null
+            try { rebind(ctx) } catch (e: Exception) {}
+            val end = SystemClock.uptimeMillis() + (if (Looper.myLooper() == Looper.getMainLooper()) 0L else ms)
+            while (SystemClock.uptimeMillis() < end) { instance?.let { return it }; try { Thread.sleep(120) } catch (e: Exception) { break } }
+            return instance
+        }
+
+        private fun rebind(ctx: Context) {
+            if (ctx.checkSelfPermission("android.permission.WRITE_SECURE_SETTINGS") != PackageManager.PERMISSION_GRANTED) return
+            val cr = ctx.contentResolver
+            val me = ComponentName(ctx, JarvisAccessibilityService::class.java).flattenToString()
+            val cur = Settings.Secure.getString(cr, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES) ?: ""
+            val without = cur.split(':').filter { it.isNotEmpty() && it != me }.joinToString(":")
+            Settings.Secure.putString(cr, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES, without)
+            Settings.Secure.putString(cr, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES, cur)
+            Settings.Secure.putInt(cr, Settings.Secure.ACCESSIBILITY_ENABLED, 1)
+        }
     }
 
     private var nodes = ArrayList<AccessibilityNodeInfo>()   // elements of the last read, by index
@@ -307,6 +348,10 @@ class JarvisAccessibilityService : AccessibilityService() {
         if (op != "explain" && op != "mark") return json
         inkNote = ""
         val d = resources.displayMetrics.density
+        if (op == "explain" && !o.has("x")) {
+            // start from the floating orb, if it is showing, so there is one orb, not two
+            OverlayOrbService.centerDp()?.let { o.put("x", it[0].toDouble()); o.put("y", it[1].toDouble()); OverlayOrbService.setHidden(true) }
+        }
         val root = try { rootInActiveWindow } catch (e: Exception) { null }
         val missing = ArrayList<String>()
         fun fix(m: JSONObject) {

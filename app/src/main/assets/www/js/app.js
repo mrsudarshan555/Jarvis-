@@ -48,7 +48,8 @@
       if (listening) J.speech.cancelListen();
     },
     // the user's message (typed or spoken)
-    handleText: async function (text, atts) {
+    handleText: async function (text, atts, opts) {
+      var silent = !!(opts && opts.silent);
       text = String(text || "").trim();
       if (!atts) atts = J.attach ? J.attach.take() : [];     // pictures / files waiting under the + button go with this message
       if (!text && !atts.length) return;
@@ -67,7 +68,7 @@
             shown += (shown ? " " : "") + s;
             J.ui.caption(shown, 0);
             J.emit("chatStream", shown);
-            if (J.settings.get().speak) { J.speech.speak(s); spoke = true; }
+            if (J.settings.get().speak && !silent) { J.speech.speak(s); spoke = true; }
           },
         });
         J.addLog("jarvis", reply);
@@ -79,7 +80,7 @@
           var msg = errText(e);
           J.addLog("sys", msg + (e && e.detail ? "  [" + e.detail + "]" : ""));
           J.ui.caption(msg, 8000);
-          if (J.settings.get().speak) J.speech.speak(msg);
+          if (J.settings.get().speak && !silent) J.speech.speak(msg);
         }
       } finally {
         busy = false; abort = null; refresh();

@@ -860,6 +860,233 @@ def setup_job(opts):
     return run_job("setup", ["/data/data/com.termux/files/usr/bin/bash", "-lc", SETUP_SCRIPT], HOME, "Code Setup")
 
 
+
+# ------------------------------- open shell + whole-filesystem tools -------------------------------
+# These two are what lets StonicX work like a person sitting in Termux: any folder, any command, no workspace sandbox.
+# Same localhost + token protection as every other route. Paths: "~" is the Termux home, "/sdcard" is shared storage
+# (needs `termux-setup-storage` once), relative paths are resolved against the given cwd (default: the Termux home).
+CWD_MARK = "__STONICX_CWD__"
+PROTECTED = {"/", "/system", "/data", "/storage", "/storage/emulated", "/storage/emulated/0", "/sdcard", "/vendor", "/proc", "/dev"}
+
+
+def expand_path(p, cwd=None):
+    p = (p or "").strip()
+    if not p or p == "~":
+        return cwd or HOME
+    if p.startswith("~/"):
+        return os.path.normpath(os.path.join(HOME, p[2:]))
+    if os.path.isabs(p):
+        return os.path.normpath(p)
+    return os.path.normpath(os.path.join(cwd or HOME, p))
+
+
+def shell_binary():
+    return which("bash") or "/system/bin/sh"
+
+
+def clip_middle(s, limit=60000):
+    if len(s) <= limit:
+        return s
+    h = int(limit * 0.6)
+    return s[:h] + "\n…[%d chars cut]…\n" % (len(s) - limit) + s[-(limit - h):]
+
+
+def exec_command(cmd, cwd=None, timeout=60):
+    """Run one command to the end and hand back its output and the directory it ended in."""
+    cmd = str(cmd or "")
+    if not cmd.strip():
+        return {"ok": False, "error": "empty command"}
+    start = expand_path(cwd or "", HOME)
+    if not os.path.isdir(start):
+        return {"ok": False, "error": "no such folder: " + start}
+    try:
+        timeout = max(1, min(int(timeout or 60), 900))
+    except Exception:
+        timeout = 60
+    script = cmd + "\n__sx_rc=$?; printf '\\n" + CWD_MARK + "%s\\n' \"$PWD\"; exit $__sx_rc"
+    t0 = time.time()
+    try:
+        proc = subprocess.Popen([shell_binary(), "-lc", script], cwd=start, env=env_for_termux(),
+                                stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                start_new_session=True)
+        try:
+            out, _ = proc.communicate(timeout=timeout)
+            timed_out = False
+        except subprocess.TimeoutExpired:
+            try:
+                os.killpg(proc.pid, signal.SIGKILL)
+            except Exception:
+                proc.kill()
+            out, _ = proc.communicate()
+            timed_out = True
+    except Exception as e:
+        return {"ok": False, "error": str(e)}
+    text = clean(out.decode("utf-8", "replace"))
+    end = start
+    i = text.rfind(CWD_MARK)
+    if i >= 0:
+        end = text[i + len(CWD_MARK):].strip().splitlines()[0] if text[i + len(CWD_MARK):].strip() else start
+        text = text[:i].rstrip("\n")
+    return {"ok": (not timed_out) and proc.returncode == 0, "code": -9 if timed_out else proc.returncode,
+            "timedOut": timed_out, "output": clip_middle(text), "cwd": end, "seconds": round(time.time() - t0, 1)}
+
+
+def is_probably_text(raw):
+    return b"\x00" not in raw[:4096]
+
+
+def fs_entry(path, name=None):
+    st = os.lstat(path)
+    return {"name": name or os.path.basename(path), "dir": os.path.isdir(path), "link": os.path.islink(path),
+            "size": 0 if os.path.isdir(path) else st.st_size, "modified": int(st.st_mtime * 1000)}
+
+
+def fs_op(b):
+    op = str(b.get("op") or "")
+    cwd = expand_path(b.get("cwd") or "", HOME)
+    path = expand_path(b.get("path") or "", cwd)
+    if op == "list":
+        if not os.path.isdir(path):
+            return {"ok": False, "error": "not a folder: " + path}
+        show_hidden = bool(b.get("hidden"))
+        items = []
+        for n in sorted(os.listdir(path), key=lambda x: (not os.path.isdir(os.path.join(path, x)), x.lower())):
+            if n.startswith(".") and not show_hidden:
+                continue
+            try:
+                items.append(fs_entry(os.path.join(path, n), n))
+            except Exception:
+                pass
+            if len(items) >= 1000:
+                break
+        return {"ok": True, "path": path, "items": items, "truncated": len(items) >= 1000}
+    if op == "stat":
+        if not os.path.lexists(path):
+            return {"ok": False, "error": "not found: " + path}
+        e = fs_entry(path)
+        e.update({"ok": True, "path": path})
+        return e
+    if op == "read":
+        if not os.path.isfile(path):
+            return {"ok": False, "error": "not a file: " + path}
+        size = os.path.getsize(path)
+        offset = max(0, int(b.get("offset") or 0))
+        limit = max(1, min(int(b.get("limit") or 200000), 1000000))
+        with open(path, "rb") as f:
+            f.seek(offset)
+            raw = f.read(limit)
+        if not is_probably_text(raw):
+            return {"ok": False, "error": "binary file (%d bytes); use run_command to inspect it" % size, "size": size}
+        text = raw.decode("utf-8", "replace")
+        lines_from = None
+        if b.get("lines"):
+            ls = text.splitlines()
+            a = max(1, int(b.get("from") or 1))
+            n = max(1, min(int(b.get("lines")), 2000))
+            text = "\n".join("%d\t%s" % (a + i, l) for i, l in enumerate(ls[a - 1:a - 1 + n]))
+            lines_from = a
+        return {"ok": True, "path": path, "size": size, "offset": offset, "text": text,
+                "more": offset + len(raw) < size, "from": lines_from}
+    if op == "write":
+        content = b.get("content")
+        if not isinstance(content, str):
+            return {"ok": False, "error": "content must be text"}
+        d = os.path.dirname(path)
+        if d and not os.path.isdir(d):
+            os.makedirs(d, exist_ok=True)
+        with open(path, "a" if b.get("append") else "w", encoding="utf-8", newline="") as f:
+            f.write(content)
+        return {"ok": True, "path": path, "chars": len(content), "appended": bool(b.get("append"))}
+    if op == "edit":
+        old, new = b.get("old"), b.get("new")
+        if not isinstance(old, str) or not isinstance(new, str) or old == "":
+            return {"ok": False, "error": "old and new text are required (old must not be empty)"}
+        if not os.path.isfile(path):
+            return {"ok": False, "error": "not a file: " + path}
+        text = open(path, encoding="utf-8", errors="replace", newline="").read()
+        n = text.count(old)
+        if n == 0:
+            return {"ok": False, "error": "the old text was not found; read the file again and copy it exactly"}
+        if n > 1 and not b.get("all"):
+            return {"ok": False, "error": "the old text appears %d times; add more surrounding lines or set all=true" % n}
+        open(path, "w", encoding="utf-8", newline="").write(text.replace(old, new) if b.get("all") else text.replace(old, new, 1))
+        return {"ok": True, "path": path, "replaced": n if b.get("all") else 1}
+    if op == "mkdir":
+        os.makedirs(path, exist_ok=True)
+        return {"ok": True, "path": path}
+    if op == "delete":
+        if path in PROTECTED or path == HOME or os.path.dirname(path) == "/":
+            return {"ok": False, "error": "refusing to delete a protected folder: " + path}
+        if not os.path.lexists(path):
+            return {"ok": False, "error": "not found: " + path}
+        if os.path.isdir(path) and not os.path.islink(path):
+            if not b.get("recursive") and os.listdir(path):
+                return {"ok": False, "error": "folder is not empty; set recursive=true to delete it with everything inside"}
+            shutil.rmtree(path)
+        else:
+            os.remove(path)
+        return {"ok": True, "path": path}
+    if op in ("move", "copy"):
+        dst = expand_path(b.get("to") or "", cwd)
+        if not b.get("to"):
+            return {"ok": False, "error": "to is required"}
+        if not os.path.lexists(path):
+            return {"ok": False, "error": "not found: " + path}
+        if os.path.isdir(dst):
+            dst = os.path.join(dst, os.path.basename(path))
+        d = os.path.dirname(dst)
+        if d and not os.path.isdir(d):
+            os.makedirs(d, exist_ok=True)
+        if os.path.lexists(dst) and not b.get("overwrite"):
+            return {"ok": False, "error": "target exists: " + dst + " (set overwrite=true)"}
+        if op == "move":
+            shutil.move(path, dst)
+        elif os.path.isdir(path):
+            shutil.copytree(path, dst, dirs_exist_ok=True)
+        else:
+            shutil.copy2(path, dst)
+        return {"ok": True, "from": path, "to": dst}
+    if op == "search":
+        if not os.path.isdir(path):
+            return {"ok": False, "error": "not a folder: " + path}
+        name = str(b.get("name") or "").lower()
+        text = str(b.get("text") or "")
+        if not name and not text:
+            return {"ok": False, "error": "give name and/or text to search for"}
+        limit = max(1, min(int(b.get("max") or 60), 300))
+        skip = {".git", "node_modules", "__pycache__", ".cache", "Android"}
+        hits = []
+        for root, dirs, files in os.walk(path):
+            dirs[:] = [d for d in dirs if d not in skip]
+            for fn in files:
+                fp = os.path.join(root, fn)
+                if name and name not in fn.lower():
+                    continue
+                if not text:
+                    hits.append({"path": fp}); 
+                else:
+                    try:
+                        if os.path.getsize(fp) > 2000000:
+                            continue
+                        with open(fp, "rb") as f:
+                            raw = f.read()
+                        if not is_probably_text(raw):
+                            continue
+                        for i, line in enumerate(raw.decode("utf-8", "replace").splitlines(), 1):
+                            if text in line:
+                                hits.append({"path": fp, "line": i, "text": line.strip()[:200]})
+                                if len(hits) >= limit:
+                                    break
+                    except Exception:
+                        continue
+                if len(hits) >= limit:
+                    break
+            if len(hits) >= limit:
+                break
+        return {"ok": True, "path": path, "hits": hits[:limit], "partial": len(hits) >= limit}
+    return {"ok": False, "error": "unknown op '%s'" % op}
+
+
 # ------------------------------- HTTP -------------------------------
 class Handler(BaseHTTPRequestHandler):
     server_version = "StonicXCode/1.0"
@@ -973,7 +1200,7 @@ class Handler(BaseHTTPRequestHandler):
             self.send_json({
                 "ok": True, "app": "stonicx-code", "version": 1,
                 "uptime": int(time.time() - STARTED), "home": HOME, "workspace": WORKSPACE,
-                "engine": True, "termux": bool(which("pkg")), "opencode": bool(which("opencode")),
+                "engine": True, "exec": True, "fsx": True, "termux": bool(which("pkg")), "opencode": bool(which("opencode")),
                 "node": VER_CACHE["node"], "opencodeVersion": VER_CACHE["opencode"],
                 "python": sys.version.split()[0], "git": bool(which("git")),
                 "projects": len(list_projects()), "skills": len(discover_skills()),
@@ -1064,6 +1291,15 @@ class Handler(BaseHTTPRequestHandler):
         if not self.allowed():
             return
         b = self.body_json()
+        if path == "/exec":
+            self.send_json(exec_command(b.get("cmd"), b.get("cwd"), b.get("timeout")))
+            return
+        if path == "/fsx":
+            try:
+                self.send_json(fs_op(b))
+            except Exception as e:
+                self.send_json({"ok": False, "error": str(e)})
+            return
         if path == "/run":
             cmd = str(b.get("cmd") or "").strip()
             if not cmd:

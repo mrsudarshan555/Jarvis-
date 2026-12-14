@@ -446,15 +446,7 @@
   function overAppsAvailable() {
     try { return !!(window.AndroidBridge && AndroidBridge.showBoardOverApps); } catch (e) { return false; }
   }
-  function inkExplainTool(a) {
-    var lines = Array.isArray(a.lines) ? a.lines.map(function (x) { return String(x).slice(0, 90); }).filter(Boolean).slice(0, 6) : [];
-    if (!a.title && !lines.length) return "ERROR: give a title and 2-5 short lines.";
-    var ok = false;
-    try { ok = !!(window.AndroidBridge && AndroidBridge.inkRun && AndroidBridge.inkRun(JSON.stringify({ op: "explain", title: String(a.title || "").slice(0, 40), lines: lines, question: a.question ? String(a.question).slice(0, 140) : "", caption: a.caption ? String(a.caption).slice(0, 100) : "", hold: Math.max(6, Math.min(60, parseFloat(a.hold) || 20)) }))); } catch (e) {}
-    if (!ok) return "ERROR: the JARVIS overlay could not open. Explain out loud, and tell the user to switch on StonicX under Settings > Accessibility.";
-    return "Shown over the app the user is in. Explain it aloud in one or two sentences without reading the lines back.";
-  }
-  /* jarvis_show: the full JARVIS scene. Steps play in order: windows (text, turning 3D model, timeline) and hand-drawn marks
+  /* jarvis_show: the full StonicX scene. Steps play in order: windows (text, turning 3D model, timeline) and hand-drawn marks
      on the real text of the app underneath. The phone finds the text on screen; the model only names it. */
   var INK_MODELS = ["blackhole", "atom", "planet", "water", "helix", "cube"];
   var INK_MOLECULES = ["water", "co2", "methane", "ammonia", "oxygen"];
@@ -463,6 +455,7 @@
   function inkNum(v) { var n = parseFloat(v); return isFinite(n) ? n : null; }
   function inkShowTool(a) {
     var steps = [];
+    if (!(Array.isArray(a.steps) && a.steps.length) && (a.title || (Array.isArray(a.lines) && a.lines.length))) a = Object.assign({}, a, { steps: [{ card: { kind: "text", title: a.title, lines: a.lines } }] });
     (Array.isArray(a.steps) ? a.steps : []).slice(0, 8).forEach(function (s) {
       if (!s || typeof s !== "object") return;
       if (s.card && typeof s.card === "object") {
@@ -516,7 +509,7 @@
     if (!steps.length) return "ERROR: give steps, e.g. steps:[{card:{title:\"Black hole\",lines:[\"...\"]}},{mark:{text:\"event horizon\",tag:\"the key bit\"}}].";
     var ok = false, note = "";
     try { ok = !!(window.AndroidBridge && AndroidBridge.inkRun && AndroidBridge.inkRun(JSON.stringify({ op: "explain", question: a.question ? String(a.question).slice(0, 140) : "", caption: a.caption ? String(a.caption).slice(0, 100) : "", hold: Math.max(6, Math.min(60, parseFloat(a.hold) || 25)), steps: steps }))); } catch (e) {}
-    if (!ok) return "ERROR: the JARVIS overlay could not open. Explain out loud, and tell the user to switch on StonicX under Settings > Accessibility.";
+    if (!ok) return "ERROR: the StonicX overlay could not open. Explain out loud, and tell the user to switch on StonicX under Settings > Accessibility.";
     try { note = String(AndroidBridge.inkNote ? AndroidBridge.inkNote() : ""); } catch (e) {}
     return "Shown over the app the user is in." + (note ? " " + note : "") + " Explain it aloud in one or two sentences without reading the lines back.";
   }
@@ -547,14 +540,12 @@
 
   /* ------------------------------ the tools ------------------------------ */
   var TOOLS = drawSchema().concat([
-    fn("jarvis_explain", "Explain something with the JARVIS overlay on top of whatever app is open: the LED globe appears, optionally shows the question in a speech bubble, turns into a cursor and a HUD window types the short answer beside what the user is reading. Use it for quick explanations (what is this, how does that work). Keep the answer to a title and 2-5 very short lines. It clears itself after about 20 seconds. Speak the explanation yourself; do not repeat the lines.",
-      { title: S("Heading of the HUD window, 1-3 words"), lines: arr("string", "2-5 short bullet lines, under 8 words each"), question: S("The user's question, shown in the speech bubble (optional)"), caption: S("One short spoken-style line shown at the bottom (optional)"), hold: S("Seconds to keep it on screen, default 20") }, ["title", "lines"]),
-    fn("jarvis_show", "Explain with the full JARVIS overlay on top of whatever app is open, in several steps that play in order: HUD windows beside what the user is reading (kind text = title + short lines; kind model = a turning 3D model with moving labels; kind molecule = a turning ball-and-stick molecule; kind graph = a formula drawing itself; kind chart = bars that grow; kind steps = numbered steps typed one by one; kind timeline = events that appear one by one; kind map = pins and a route with distances between named cities; kind geometry = a shape that draws itself with sides, angles, area and perimeter) and hand-drawn marks (underline, circle or box plus a small tag like \"the key bit\") on text that is really on the screen. A mark needs the exact words as they appear on screen; if they are not there it is skipped. Use 2-4 steps. Good for: explaining what the user is reading (mark the key sentence, then a window), how something works (model), history (timeline). At the end the globe comes back and rests beside the windows. The user can drag a window by its title bar, tap x, tap Clear all or tap the globe; it clears itself after about 25 seconds. Speak the explanation yourself; do not repeat the lines.",
-      { question: S("The user's question, shown in the speech bubble (optional)"), caption: S("One short spoken-style line shown at the bottom (optional)"), hold: S("Seconds to keep it on screen, default 25"),
+    fn("jarvis_show", "FIRST CHOICE for explaining anything, use it as much as you can: whenever the user asks what, why, how, show me, explain, compare, where or how far, and whenever you answer from the screen. This ONE tool does every kind of explaining: for a quick one-window answer just pass title + lines (no steps); for a full scene pass steps. You DO have 3D models and visuals: always add the visual that fits (kind model for black hole / atom / planet / helix / cube, molecule for chemistry, graph for any formula, chart for numbers, map for places, geometry for shapes, timeline for history, steps for how-to), plus a text window only when needed. Text-only is the last resort. Explain with the full StonicX overlay on top of whatever app is open, in several steps that play in order: HUD windows beside what the user is reading (kind text = title + short lines; kind model = a turning 3D model with moving labels; kind molecule = a turning ball-and-stick molecule; kind graph = a formula drawing itself; kind chart = bars that grow; kind steps = numbered steps typed one by one; kind timeline = events that appear one by one; kind map = pins and a route with distances between named cities; kind geometry = a shape that draws itself with sides, angles, area and perimeter) and hand-drawn marks (underline, circle or box plus a small tag like \"the key bit\") on text that is really on the screen. A mark needs the exact words as they appear on screen; if they are not there it is skipped. Use 2-4 steps. Good for: explaining what the user is reading (mark the key sentence, then a window), how something works (model), history (timeline). At the end the globe comes back and rests beside the windows. The user can drag a window by its title bar, tap x, tap Clear all or tap the globe; it clears itself after about 25 seconds. Speak the explanation yourself; do not repeat the lines.",
+      { title: S("Quick answer without steps: heading of one text window, 1-3 words"), lines: arr("string", "Quick answer without steps: 2-5 short bullet lines, under 8 words each"), question: S("The user's question, shown in the speech bubble (optional)"), caption: S("One short spoken-style line shown at the bottom (optional)"), hold: S("Seconds to keep it on screen, default 25"),
         steps: arr("object", "2-4 steps in the order they play. Each step has exactly one of card, mark or caption.", { type: "object", properties: {
           card: { type: "object", description: "A HUD window", properties: { kind: S("text, model, timeline, molecule, graph, chart, steps, map or geometry", { enum: INK_KINDS }), title: S("1-3 words"), lines: arr("string", "kind text: 2-5 short lines, under 8 words each"), model: S("kind model: blackhole, atom, planet, water, helix or cube", { enum: INK_MODELS }), labels: arr("string", "kind model: up to 3 part names, 1-3 words each"), note: S("kind model, molecule, graph or chart: one short line under it (optional)"), molecule: S("kind molecule: water, co2, methane, ammonia or oxygen", { enum: INK_MOLECULES }), fn: S("kind graph: a formula of x such as sin(x) or x^2-3, using + - * / ^ ( ) pi e sin cos tan sqrt abs ln exp"), fn2: S("kind graph: an optional second formula to draw on the same axes"), xmin: S("kind graph: left edge of x, default -6.3"), xmax: S("kind graph: right edge of x, default 6.3"), bars: arr("object", "kind chart: 2-6 bars", { type: "object", properties: { label: S("under the bar, 1-2 words"), value: S("a number") } }), items: arr("string", "kind steps: 2-6 short steps, under 10 words each"), places: arr("object", "kind map: 1-5 places in travel order. Each is a city name string (Delhi, Mumbai, London, Tokyo and other big cities work) or {name, lat, lon} for anywhere else", { type: "object", properties: { name: S("place name, 1-3 words"), lat: S("latitude as a number"), lon: S("longitude as a number") } }), shape: S("kind geometry: triangle (a, b, c sides), right triangle (a, b legs), equilateral triangle (side), square (a), rectangle (w, h), circle (r), pentagon/hexagon/heptagon/octagon (side) or polygon (n, side)", { enum: INK_SHAPES }), a: S("kind geometry: first side, leg or square side"), b: S("kind geometry: second side or leg"), c: S("kind geometry: third side"), r: S("kind geometry: circle radius"), w: S("kind geometry: rectangle width"), h: S("kind geometry: rectangle height"), side: S("kind geometry: side of an equilateral triangle or regular polygon"), n: S("kind geometry: number of sides for polygon"), events: arr("object", "kind timeline: 3-5 events, in time order", { type: "object", properties: { when: S("year or date, 1-10 characters"), text: S("what happened, under 8 words") } }) } },
           mark: { type: "object", description: "A hand-drawn mark on real on-screen text", properties: { text: S("The exact words on screen to mark, 2-12 words"), kind: S("underline (default), circle or box", { enum: ["underline", "circle", "box"] }), tag: S("A short tag next to it, 1-3 words (optional)") } },
-          caption: S("A line shown at the bottom") } }) }, ["steps"]),
+          caption: S("A line shown at the bottom") } }) }, []),
     fn("remember_commitment", "Remember a promise or reminder, with an optional time and repeat. Use reminders for one-off alerts (\"remind me at 5\"), commitments for things they agreed to do; repeating commitments move on when marked done.",
       { text: S("What to remember, as a short sentence"), due: S("\"in 25m\", \"tomorrow 9am\", \"2026-12-14T10:00\" or empty"), kind: S("commitment (default) or reminder", { enum: ["commitment", "reminder"] }), repeat: S("daily, weekdays, weekly, monthly or \"every 2 hours\"; empty for none") }, ["text"]),
     fn("update_commitment", "Mark a commitment or reminder done, reopen it, move its time or change its repeat.",
@@ -633,7 +624,7 @@
   ]);
 
   J.reg.add("roamies", TOOLS, runTool, {
-    core: ["draw", "remember_commitment", "show_list", "send_agent", "schedule_job", "start_focus"],
+    core: ["jarvis_show", "draw", "remember_commitment", "show_list", "send_agent", "schedule_job", "start_focus"],
     enabled: function () { return true; },
   });
 
@@ -652,7 +643,7 @@
   async function runTool(name, a, ctx) {
     switch (name) {
       case "draw": return await drawTool(a);
-      case "jarvis_explain": return inkExplainTool(a);
+      case "jarvis_explain": return inkShowTool(a); /* old name, same tool */
       case "jarvis_show": return inkShowTool(a);
       case "remember_commitment": return rememberCommitment(a);
       case "update_commitment": return updateCommitment(a);
@@ -1432,7 +1423,11 @@
 
   function context() {
     var r = R(), parts = [];
-    try { var f = r.factsText(); if (f) parts.push("Facts you remember (ids for forget_fact):\n" + f); } catch (e) {}
+    try {
+      var f = r.factsText();
+      if (f.length > 5200) f = f.slice(-5200).replace(/^[^\n]*\n/, "");      // newest facts win; commitments below must still fit
+      if (f) parts.push("Facts you remember (ids for forget_fact):\n" + f);
+    } catch (e) {}
     try { var c = r.commitmentsText(); if (c) parts.push("Commitments and reminders (ids for update_commitment):\n" + c); } catch (e) {}
     try { var j = r.jobsText(); if (j) parts.push("Scheduled jobs:\n" + j); } catch (e) {}
     try { var a = r.agentsText(); if (a) parts.push("Agents:\n" + a); } catch (e) {}
@@ -1447,12 +1442,13 @@
       "- remember_commitment(text, due, kind, repeat): due like \"in 25m\", \"tomorrow 9am\" or 2026-12-14T10:00; repeat daily/weekdays/weekly/monthly/\"every 2 hours\"/mon,wed,fri. Use kind=reminder for alerts, commitment for things they agreed to do. list_commitments / update_commitment / snooze_reminder manage them. Times use the phone's own clock; a day starts at 4am.",
       "- schedule_job runs a background agent at a time (the first run needs a due). send_agent starts one now. tell_agent, answer_agent, stop_agent, agent_report manage them; agents write in vault folders Agents/<date title>/ and report back. Never put words in the user's mouth for a waiting agent.",
       "- start_focus(minutes, task): focus timer; with screen access it watches the front app and nudges on distractions. stop_focus ends it.",
-      "- draw(beats): draw cards, notes, circles, arrows, lists, tables, mind maps, timelines, photos, charts, flows and quizzes on the board while each beat's say is spoken. When the user is in another app, the board slides up over that app (needs screen access). Do not repeat spoken beats in your reply. show_list puts the tappable list on screen; plan_steps tracks a plan; hype shouts one short line.",
+      "- draw(beats) is the board (a bottom sheet over other apps): use it only when the user asks for the board, notes, a quiz or a mind map, NEVER to explain something; explaining is jarvis_show. It draws cards, notes, circles, arrows, lists, tables, mind maps, timelines, photos, charts, flows and quizzes on the board while each beat's say is spoken. When the user is in another app, the board slides up over that app (needs screen access). Do not repeat spoken beats in your reply. show_list puts the tappable list on screen; plan_steps tracks a plan; hype shouts one short line.",
       "- remember_fact / forget_fact keep durable facts; facts, commitments and today's list also appear in your instructions.",
       "- see_photo looks at an image URL or a Wikimedia picture. open opens links/apps. read_file/list_files/search_files/write_file and run_command work on notes, a connected phone folder and the terminal; overwriting or destructive commands need the user's yes first.",
       "- use_skill/save_skill/install_skill and connection_tools/add_connection/use_connection cover skills and MCP. On a phone, desktop tools are mapped to the screen tools; list_windows/window_control/pointer_drag/pin_avatar explain the phone equivalent.",
       "- sync_setup/sync_now/sync_status sync commitments and facts end-to-end encrypted through a shared folder.",
       "- circle_info puts a screenshot on screen to circle and asks vision about the crop; draw_on_screen opens a live pen/circle/arrow layer over any app and Explain answers about the marked area in a bubble; weather_visual shows a live weather card; app_task/filmora operate another app through the screen; close_app force-stops one; send_to_ai opens ChatGPT/Gemini/Claude/Grok with a prompt; local_model switches to a local endpoint; hide_assistant hides the app; crew lists/switches the AI agent look (JARVIS 3D, GlazOS, AI Girl, Sarah…).",
+      "EXPLAINING (most important): any time the user wants something explained, shown or understood, call jarvis_show first, with a visual window (3D model, molecule, graph, chart, map, geometry, timeline or steps) that fits the topic, then a short text window if useful, and mark the key words on the screen when they are there. You have 3D models; never say you do not. The orb is already on the screen: the overlay starts from it, so do not announce it. Speak the explanation aloud and do not repeat the lines. It is one tool for everything: for a quick one-window answer give only title + lines, for a full scene give steps.",
       "WORKING STYLE: do not narrate between tool calls. Chat only for a real question, a choice, or the final one-or-two-sentence answer. When a tool already showed or said something, do not say it again."
     ].join("\n");
   }

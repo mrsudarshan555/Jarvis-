@@ -145,7 +145,7 @@ const cv=document.getElementById("stage"), ctx=cv.getContext("2d");
    explicit performance mode (fewer pixels, still full size — never a blurry
    half-size canvas stretched back up). */
 const LQ = Q.get("lq") === "1";
-let W=0,H=0,DPR=1,DPR_CAP=LQ?1.5:2.5;
+let W=0,H=0,DPR=1,DPR_CAP=LQ?1.25:2.5;
 
 const GREEN="#3ddc84", GREEN_HOT="#a6ffd0", AMBER="#e7c368", AMBER_HOT="#ffe9ae";
 /* the voice palette — the board goes multi-color while the agent talks */
@@ -249,7 +249,7 @@ function buildBoard(){
   occ=new Set();traces=[];comps=[];pulses=[];
 
   /* ---- the center chip: horizontal, carries the agent's name ---- */
-  const chW=Math.round(Math.min(W*.235,620*DPR)), chH=Math.round(chW*.30);
+  const chW=Math.round(Math.min(W*(W<H?.46:.235),620*DPR)), chH=Math.round(chW*.30);
   chip={x:W*.5-chW/2, y:H*.5-chH/2, w:chW, h:chH, glow:0, glowIn:0};
   const cx0=Math.floor(chip.x/cell)-1, cy0=Math.floor(chip.y/cell)-1;
   const cx1=Math.ceil((chip.x+chW)/cell)+1, cy1=Math.ceil((chip.y+chH)/cell)+1;
@@ -893,17 +893,19 @@ function frame(dt){
     // LISTENING each letter rides, stretches, and MELTS into a living waveform
     // (everything on the eased listenS — one continuous transform, no cuts)
     const LBL=AV.label;
-    const fs=Math.round(h*.26);
-    ctx.font=`600 ${fs}px ${getComputedStyle(document.body).fontFamily}`;
+    const fs0=Math.round(h*.26), FF=getComputedStyle(document.body).fontFamily;
     ctx.textAlign="center";ctx.textBaseline="middle";
-    const sp=Math.round(fs*.38);
-    if(!chip.glyphs||chip.glyphFs!==fs||chip.glyphLbl!==LBL){   // per-glyph layout cache
-      const ws=[...LBL].map(c=>ctx.measureText(c).width);
-      const tot=ws.reduce((a,b)=>a+b,0)+sp*(LBL.length-1);
-      let gx0=-tot/2;
-      chip.glyphs=[...LBL].map((c,i)=>{const g={c,x:gx0+ws[i]/2};gx0+=ws[i]+sp;return g});
-      chip.glyphFs=fs;chip.glyphLbl=LBL;
+    // the name must sit INSIDE the chip: if it is wider than the die, the letters shrink until it fits
+    if(!chip.glyphs||chip.glyphFs0!==fs0||chip.glyphW!==w||chip.glyphLbl!==LBL){   // per-glyph layout cache
+      const lay=(f,k=.38)=>{ctx.font=`600 ${f}px ${FF}`;const ws=[...LBL].map(c=>ctx.measureText(c).width),sp=Math.round(f*k);return{ws,sp,tot:ws.reduce((a,b)=>a+b,0)+sp*(LBL.length-1)}};
+      let f=fs0,m=lay(f);
+      if(m.tot>w*.9){m=lay(f,.2);if(m.tot>w*.9){f=Math.max(10,Math.floor(f*w*.9/m.tot));m=lay(f,.2);}}   // tighten the gaps first, shrink only if it still does not fit (up to 90% of the die)
+      let gx0=-m.tot/2;
+      chip.glyphs=[...LBL].map((c,i)=>{const g={c,x:gx0+m.ws[i]/2};gx0+=m.ws[i]+m.sp;return g});
+      chip.glyphFs0=fs0;chip.glyphFs=f;chip.glyphSp=m.sp;chip.glyphW=w;chip.glyphLbl=LBL;
     }
+    const fs=chip.glyphFs, sp=chip.glyphSp;
+    ctx.font=`600 ${fs}px ${FF}`;
     const inL=x+w*.06, inR=x+w-w*.06;             // wave span inside the die
     const wave=(px,t)=>{                          // layered drifting sines, edge-pinned
       const u=Math.min(1,Math.max(0,(px-inL)/(inR-inL)));

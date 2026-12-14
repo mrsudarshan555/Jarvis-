@@ -55,7 +55,7 @@
     return { text: text.replace(/\s+$/, ""), cwd: cwd };
   }
 
-  function nativeRun(cmd, cwd) {
+  function nativeRun(cmd, cwd, timeoutSec) {
     var b = n();
     if (!b || !b.nativeShell) return Promise.reject(new Error("Native shell bridge is missing in this build."));
     return new Promise(function (resolve, reject) {
@@ -64,14 +64,14 @@
       var timer = setTimeout(function () {
         if (done) return;
         done = true; delete waiters[id];
-        reject(new Error("Command timed out after 130 seconds."));
-      }, 130000);
+        reject(new Error("Command timed out after " + ((timeoutSec || 120) + 10) + " seconds."));
+      }, ((timeoutSec || 120) + 10) * 1000);
       waiters[id] = function (obj) {
         if (done) return;
         done = true; clearTimeout(timer); delete waiters[id];
         resolve(obj);
       };
-      try { b.nativeShell(JSON.stringify({ cmd: wrap(cmd), cwd: cwd || "", callback: id })); }
+      try { b.nativeShell(JSON.stringify({ cmd: wrap(cmd), cwd: cwd || "", timeout: timeoutSec || 120, callback: id })); }
       catch (e) { done = true; clearTimeout(timer); delete waiters[id]; reject(e); }
     });
   }
@@ -105,8 +105,13 @@
       throw new Error("Termux mode needs Termux installed and RUN_COMMAND granted. Tap Grant Termux.");
     }
     var r;
-    if (useTermux) r = await termuxRun(cmd, state.cwd || "/data/data/com.termux/files/home");
-    else r = await nativeRun(cmd, state.cwd || "");
+    var startDir = opts.cwd != null && opts.cwd !== "" ? opts.cwd : state.cwd;
+    if (useTermux) r = await termuxRun(cmd, startDir || "/data/data/com.termux/files/home");
+    else {
+      r = await nativeRun(cmd, startDir || "", opts.timeout);
+      // the Android side answers {stdout, code, cwd}; everything below reads .text (this used to leave the output empty)
+      if (r && r.text == null) r = { text: String(r.stdout || ""), code: r.code, cwd: r.cwd };
+    }
     var out = splitCwd(r.text);
     if (out.cwd) state.cwd = out.cwd;
     if (r.cwd && !state.cwd) state.cwd = r.cwd;

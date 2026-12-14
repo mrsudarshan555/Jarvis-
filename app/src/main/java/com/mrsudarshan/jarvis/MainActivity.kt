@@ -427,6 +427,29 @@ class MainActivity : Activity() {
         }
     }
 
+    // ---- whole-phone file access (like Termux): "All files access" + the FsBridge file tools
+    private val fsHome: File by lazy {
+        val sd = Environment.getExternalStorageDirectory()
+        if (sd != null && sd.isDirectory) sd else filesDir
+    }
+    private val fsBridge: FsBridge by lazy { FsBridge(fsHome) }
+
+    private fun allFilesGranted(): Boolean =
+        if (Build.VERSION.SDK_INT >= 30) Environment.isExternalStorageManager()
+        else checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED
+
+    private fun openAllFilesSettings() {
+        try {
+            if (Build.VERSION.SDK_INT >= 30) {
+                startActivity(Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:$packageName")))
+            } else {
+                requestPermissions(arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE, Manifest.permission.WRITE_EXTERNAL_STORAGE), 4411)
+            }
+        } catch (e: Exception) {
+            try { startActivity(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION)) } catch (e2: Exception) {}
+        }
+    }
+
     private fun flushShare() {
         if (!pageReady || sharedFlushed) return
         val p = pendingShare ?: return
@@ -2067,7 +2090,7 @@ class MainActivity : Activity() {
          */
         @JavascriptInterface
         fun showBoardOverApps(json: String): Boolean {
-            val a = JarvisAccessibilityService.instance ?: return false
+            val a = JarvisAccessibilityService.await(this@MainActivity) ?: return false
             if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) {
                 return try { a.showExplain(json) } catch (e: Exception) { false }
             }
@@ -2088,7 +2111,7 @@ class MainActivity : Activity() {
         /** JARVIS ink layer: one command, e.g. {"op":"explain","question":"…","title":"…","lines":["…"]}. False when screen access is off. */
         @JavascriptInterface
         fun inkRun(json: String): Boolean {
-            val a = JarvisAccessibilityService.instance ?: return false
+            val a = JarvisAccessibilityService.await(this@MainActivity) ?: return false
             if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) {
                 return try { a.runInk(json) } catch (e: Exception) { false }
             }
@@ -2537,6 +2560,36 @@ class MainActivity : Activity() {
             }
         }
 
+        // ---- files, permission and screen orientation (new)
+        @JavascriptInterface
+        fun fsOp(json: String): String {
+            return try {
+                fsBridge.op(json)
+            } catch (e: Throwable) {
+                JSONObject().put("ok", false).put("error", e.message ?: "file error").toString()
+            }
+        }
+
+        @JavascriptInterface
+        fun allFilesStatus(): String =
+            JSONObject().put("granted", allFilesGranted()).put("sdk", Build.VERSION.SDK_INT)
+                .put("home", fsHome.absolutePath).toString()
+
+        @JavascriptInterface
+        fun allFilesRequest() {
+            runOnUiThread { openAllFilesSettings() }
+        }
+
+        /** "portrait" = phone layout, anything else = the wide TV-style layout (sensor landscape). */
+        @JavascriptInterface
+        fun setOrientation(mode: String) {
+            runOnUiThread {
+                requestedOrientation = if (mode == "portrait")
+                    android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+                else android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            }
+        }
+
         /** Native shell fallback: works without Termux, inside the app sandbox.
          *  json: {cmd, cwd, callback}. Output returns through onNativeShellResult. */
         @JavascriptInterface
@@ -2545,8 +2598,10 @@ class MainActivity : Activity() {
                 val o = JSONObject(json)
                 val cmd = o.optString("cmd", "")
                 val cb = o.optString("callback", "")
-                val start = File(o.optString("cwd", filesDir.absolutePath))
+                val cwdIn = o.optString("cwd", "")
+                val start = if (cwdIn.isBlank()) (if (allFilesGranted()) fsHome else filesDir) else File(cwdIn)
                 val dir = if (start.isDirectory) start else filesDir
+                val tmoMs = o.optLong("timeout", 120L).coerceIn(5L, 900L) * 1000L
                 if (cmd.isBlank()) {
                     js("onNativeShellResult(${q(cb)},${q(JSONObject().put("stdout", "").put("code", -1).put("cwd", dir.absolutePath).toString())})")
                     return
@@ -2557,11 +2612,13 @@ class MainActivity : Activity() {
                     try {
                         val pb = ProcessBuilder("/system/bin/sh", "-lc", cmd)
                         pb.directory(dir)
+                        pb.environment()["HOME"] = fsHome.absolutePath
+                        pb.environment()["TMPDIR"] = cacheDir.absolutePath
                         pb.redirectErrorStream(true)
                         val p = pb.start()
                         p.outputStream.close()
                         val killer = Thread {
-                            try { Thread.sleep(120_000L); p.destroyForcibly() } catch (e: Exception) { }
+                            try { Thread.sleep(tmoMs); p.destroyForcibly() } catch (e: Exception) { }
                         }
                         killer.isDaemon = true
                         killer.start()
@@ -2605,6 +2662,15 @@ class MainActivity : Activity() {
             return this@MainActivity.overlayStatus().toString()
         }
 
+        /** Whether the orb comes up by itself when the user leaves the app (default on). */
+        @JavascriptInterface
+        fun setAutoOrb(on: Boolean) {
+            getSharedPreferences("jarvis", MODE_PRIVATE).edit().putBoolean("auto_orb", on).apply()
+        }
+
+        @JavascriptInterface
+        fun getAutoOrb(): Boolean = getSharedPreferences("jarvis", MODE_PRIVATE).getBoolean("auto_orb", true)
+
         @JavascriptInterface
         fun overlayStop() {
             OverlayOrbService.stop(this@MainActivity)
@@ -2612,14 +2678,15 @@ class MainActivity : Activity() {
 
         @JavascriptInterface
         fun screenStatus(): String = JSONObject()
-            .put("enabled", JarvisAccessibilityService.instance != null)
+            .put("enabled", JarvisAccessibilityService.await(this@MainActivity) != null)
+            .put("listed", JarvisAccessibilityService.listedEnabled(this@MainActivity))
             .put("sdk", Build.VERSION.SDK_INT)
             .toString()
 
         // ---- hands touch (floating camera + cursor over any app)
         @JavascriptInterface
         fun handsControlStatus(): String = JSONObject()
-            .put("accessibility", JarvisAccessibilityService.instance != null)
+            .put("accessibility", JarvisAccessibilityService.await(this@MainActivity) != null)
             .put("running", HandsControlService.running)
             .put("camera", has(Manifest.permission.CAMERA))
             .toString()
@@ -2851,14 +2918,26 @@ class MainActivity : Activity() {
 
     // ------------------------------------------------------------------ lifecycle
 
+    // The floating orb comes up by itself when the user leaves the app (if "draw over other apps" is allowed) and goes away again
+    // when they come back, but only if it was started by this rule; an orb the user switched on by hand stays.
+    private var autoOrbStarted = false
+
     override fun onResume() {
         super.onResume()
         inForeground = true
+        if (autoOrbStarted) { autoOrbStarted = false; OverlayOrbService.stop(this) }
     }
 
     override fun onPause() {
         inForeground = false
         super.onPause()
+        try {
+            val on = getSharedPreferences("jarvis", MODE_PRIVATE).getBoolean("auto_orb", true)
+            if (on && !isFinishing && !OverlayOrbService.running && Settings.canDrawOverlays(this)) {
+                OverlayOrbService.start(this)
+                autoOrbStarted = true
+            }
+        } catch (e: Exception) { }
     }
 
     override fun onDestroy() {

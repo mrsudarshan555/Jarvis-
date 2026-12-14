@@ -78,7 +78,7 @@
   async function askBrain(text) {
     if (!brainReady()) return "ERROR: " + J.t("liveBrainMissing");
     try {
-      var r = await J.brain.ask(String(text || ""), {});
+      var r = await J.brain.ask(String(text || ""), { skipSave: true });
       return r || "(no reply)";
     } catch (e) { return "ERROR: " + ((e && e.message) || e) + (e && e.detail ? " [" + e.detail + "]" : ""); }
   }
@@ -142,10 +142,10 @@
   N.onLiveTranscript = function (role, text, final) {
     if (role === "user") {
       if (!text) return;
-      if (final) J.addLog("user", text); else caption(text, 0);
+      if (final) { J.addLog("user", text); if (J.brain && J.brain.remember) J.brain.remember("user", text); } else caption(text, 0);
     } else {
       if (!final) { if (text) caption(text, 0); return; }
-      if (text) { J.addLog("jarvis", text); caption(text, 7000); }
+      if (text) { J.addLog("jarvis", text); caption(text, 7000); if (J.brain && J.brain.remember) J.brain.remember("assistant", text); }
       else doFlush();                                      // empty final = the turn is over
     }
   };
@@ -174,7 +174,9 @@
         var models = [pref].concat(MODELS.filter(function (m) { return m !== pref; }));
         var decl = declarations();
         var note = J.t("liveNote") + (brainReady() ? " " + J.t("liveNoteBrain") : "");
-        var prompt = (await J.persona.build()) + "\n\n=== " + note;
+        var recap = J.brain && J.brain.recap ? J.brain.recap(14) : "";
+        var prompt = (await J.persona.build()) + "\n\n=== " + note +
+          (recap ? "\n\n=== THE CONVERSATION SO FAR (typed and spoken). Carry on from it: the user's next words may refer back to any of it.\n" + recap : "");
         n.liveStart(JSON.stringify({ key: key, models: models, voice: s.gemVoice || "Charon", prompt: prompt, tools: decl }));
         J.ui.toast(J.t("liveOn"));
       } catch (e) { onError("CONNECT_FAILED", (e && e.message) || String(e), true); }

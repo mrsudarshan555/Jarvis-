@@ -60,9 +60,9 @@
 
   var P = [];
   function rnd(k) { var v = Math.sin(k * 12.9898) * 43758.5453; return v - Math.floor(v); }
-  for (var n = 0; n < 850; n++) P.push({ arm: n % 17, q: Math.sqrt(rnd(n + 1)), j: (rnd(n + 900) - .5) * 1.6, c: n % 11 === 0 });
+  for (var n = 0; n < 260; n++) P.push({ arm: n % 17, q: Math.sqrt(rnd(n + 1)), j: (rnd(n + 900) - .5) * 1.6, c: n % 11 === 0 });
   function draw(now) {
-    var w = cv.clientWidth, h = cv.clientHeight, d = Math.min(2, window.devicePixelRatio || 1), t = (now - t0) / 1000;
+    var w = cv.clientWidth, h = cv.clientHeight, d = 1, t = (now - t0) / 1000;
     if (cv.width !== Math.round(w * d)) { cv.width = Math.round(w * d); cv.height = Math.round(h * d); }
     cx.setTransform(d, 0, 0, d, 0, 0); cx.clearRect(0, 0, w, h); cx.globalCompositeOperation = "lighter";
     var x = w / 2, y = h * .4, R = Math.min(h * .62, w * .42), ring = mode === "ring", twist = mode === "burst" ? 0 : 1;
@@ -97,14 +97,14 @@
     });
     var voiced = false;
     try { J.speech.stop(); J.speech.introSay(text); voiced = true; } catch (e) {}
-    var wait = Date.now() + 6000;
+    var wait = Date.now() + 2500;
     while (voiced && !J.speech.introStarted() && J.speech.speaking() && Date.now() < wait) await sleep(60);
     orbState("speaking");
     for (var i = 0; i < spans.length; i++) {
       spans[i].className += " on";
       if (!voiced || J.speech.speaking() || i < 2) await sleep(120 + spans[i].textContent.length * 42); else await sleep(40);
     }
-    var end = Date.now() + 9000;
+    var end = Date.now() + 3500;
     do { await sleep(300); } while (J.speech.speaking() && Date.now() < end);
     orbState("idle"); await sleep(350);
   }
@@ -255,6 +255,9 @@
       orb = el("iframe", "core"); if (window.SXI_ORB) orb.srcdoc = window.SXI_ORB; else orb.src = "orb/orbj.html?ink=1";
       [cv, orb, stage, cap, dots].forEach(function (e) { root.appendChild(e); });
       root.addEventListener("pointerdown", function () { J.speech.unlock(); });
+      var sk = el("button", "skip", "Skip ⏭"); sk.style.cssText = "z-index:5;opacity:.9;padding:9px 16px;font-size:15px";
+      sk.onclick = function (e) { e.stopPropagation(); close(null); };
+      root.appendChild(sk);
       document.body.appendChild(root);
       dead = false; mode = "spiral"; t0 = performance.now(); raf = requestAnimationFrame(draw);
       J.speech._warnedKey = true;

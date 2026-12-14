@@ -74,7 +74,8 @@ test("settings: defaults are sane and old blurry Lite mode is migrated off once"
   const a = boot();
   a.run("js/util.js"); a.run("js/settings.js");
   const s = a.J.settings.get();
-  assert.equal(s.lite, false);
+  assert.equal(s.lite, true, "light mode (fewer pixels, full size) is the default since 1.19b");
+  assert.equal(s.face, "board");
   assert.equal(s.faceSound, true);
   assert.equal(s.wake, false);
   assert.equal(s.wakeWords.includes("stonicx"), true);
@@ -84,11 +85,11 @@ test("settings: defaults are sane and old blurry Lite mode is migrated off once"
   const b = boot({ seed: { "jarvis.settings.v1": old } });
   b.run("js/util.js"); b.run("js/settings.js");
   const s2 = b.J.settings.get();
-  assert.equal(s2.lite, false, "half-resolution lite mode must be reset");
+  assert.equal(s2.lite, true, "perfV2 migration turns light mode on once");
   assert.equal(s2.liteFixed, true);
   assert.equal(s2.lang, "hi", "other saved settings survive");
   const saved = JSON.parse(b.localStorage.getItem("jarvis.settings.v1"));
-  assert.equal(saved.lite, false);
+  assert.equal(saved.lite, true);
 });
 
 test("settings: one Brain key drives coding and voice, no embedded OpenRouter key", () => {
@@ -121,6 +122,11 @@ test("wake word: name alone, name + command, Hindi variants, no false positive",
   assert.equal(JSON.stringify(M("hey stonicx open youtube")), JSON.stringify({ phrase: "hey stonicx", after: "open youtube" }));
   assert.equal(JSON.stringify(M("जार्विस, मौसम कैसा है?")), JSON.stringify({ phrase: "जार्विस", after: "मौसम कैसा है" }));
   assert.equal(M("hello there, how are you"), null);
+  for (const h of ["hey jarvis", "हे जार्विस", "हे स्टोनिक एक्स", "stonic jarvis", "स्टोनिक जार्विस", "hay jarvish", "ok stoniks", "हे ज़ार्विश", "stonic x open youtube", "he jervis", "हे जारविस", "हे स्टोनिक्स"])
+    assert.notEqual(M(h), null, "should wake: " + h);
+  assert.equal(M("open youtube please"), null);
+  assert.equal(M("the stone is big and heavy"), null);
+  assert.equal(M("stonic x open youtube").after.includes("open youtube"), true);
   assert.equal(JSON.stringify(M("the StonicX project is big")), JSON.stringify({ phrase: "stonicx", after: "project is big" }), "name anywhere in the sentence still wakes him");
 });
 
@@ -361,7 +367,7 @@ test("repo wiring: manifest permissions, board sharpness, chat/hands/skills file
   assert.equal(manifest.includes("android.intent.action.SEND"), true);
 
   const board = read("viz/faces/board/index.html");
-  assert.equal(board.includes("DPR_CAP=LQ?1.5:2.5"), true, "board must render at full density");
+  assert.equal(board.includes("DPR_CAP=LQ?1.25:2.5"), true, "board must render at full density");
   assert.equal(board.includes("DPR_CAP=1.25"), false, "old blurry downscale is gone");
   assert.equal(board.includes("top:34px;left:56px"), true, "desktop HUD geometry restored");
   assert.equal(board.includes("lq=1"), true);
@@ -669,8 +675,8 @@ test("repo wiring: v1.19 assets are bundled and reachable", () => {
   const wake = fs.readFileSync(path.join(WWW, "js/wake.js"), "utf8");
   assert.equal(wake.includes("roamies"), true);
   const gradle = fs.readFileSync(path.join(ROOT, "app/build.gradle.kts"), "utf8");
-  assert.equal(gradle.includes("versionCode = 19"), true);
-  assert.equal(gradle.includes('versionName = "1.19"'), true);
+  assert.equal(gradle.includes("versionCode = 20"), true);
+  assert.equal(gradle.includes('versionName = "1.20"'), true);
   const kt = fs.readFileSync(path.join(ROOT, "app/src/main/java/com/mrsudarshan/jarvis/MainActivity.kt"), "utf8");
   assert.equal(kt.includes("fun vaultDelete(path: String): Boolean"), true);
   for (const bit of ["fun hideApp()", "fun openTtsSettings()", "fun installTtsData()", "installShortcuts()", "shortcut_action", "dispatchShortcut", "fun startDraw()", "fun showAnswerBubble(", "fun readImageBase64(", "handleDrawIntent", "dispatchDraw"]) assert.equal(kt.includes(bit), true, "MainActivity has " + bit);
@@ -799,4 +805,139 @@ test("ink phase 5: map and geometry windows pass the tool, junk is dropped, the 
   assert.equal(orb.includes("if(INK)setBlend(false)"), true);
   assert.equal(orb.includes("rgba(2,18,12,.90)"), false, "no dark disc behind the orb any more");
   assert.equal(fs.existsSync(path.join(ROOT, "tests/ink-demo4.html")), true);
+});
+
+function sseReply(events) {
+  const body = events.map((e) => "data: " + JSON.stringify(e) + "\n\n").join("");
+  return new Response(body, { status: 200, headers: { "Content-Type": "text/event-stream" } });
+}
+function brainBoot(fetch) {
+  const seeded = JSON.stringify({ provider: "gemini", providerPicked: true,
+    providers: { gemini: { key: "AIzaTEST", base: "https://fake.test/v1", model: "gemini-test" } } });
+  const a = boot({ seed: { "jarvis.settings.v1": seeded }, fetch });
+  a.run("js/util.js"); a.run("js/settings.js"); a.run("js/i18n.js"); a.run("js/lang/en.js"); a.run("js/brain.js");
+  a.J.addLog = () => {};
+  return a;
+}
+
+test("chat memory: the next turn sees earlier turns, tool log, interrupted turns, voice lines and a digest of old chat", async () => {
+  const bodies = [];
+  let n = 0, mode = "ok";
+  const a = brainBoot(async (url, opt = {}) => {
+    bodies.push(JSON.parse(opt.body || "{}"));
+    if (mode === "abort") { const e = new Error("aborted"); e.name = "AbortError"; throw e; }
+    n++;
+    if (mode === "tool" && n % 2 === 1) return sseReply([{ choices: [{ delta: { tool_calls: [{ index: 0, id: "c" + n, function: { name: "echo", arguments: "{}" } }] } }] }]);
+    return sseReply([{ choices: [{ delta: { content: "reply " + n } }] }, { choices: [{ delta: {}, finish_reason: "stop" }] }]);
+  });
+  a.run("js/registry.js");
+  a.J.reg.add("test", [{ type: "function", function: { name: "echo", description: "Echo.", parameters: { type: "object", properties: {} } } }], async () => "TOOL OK", { core: ["echo"] });
+
+  // 1. an ordinary turn is sent back on the next one
+  await a.J.brain.ask("my cat is called Momo", { system: "SYS" });
+  await a.J.brain.ask("what is her name?", { system: "SYS" });
+  const second = bodies.at(-1).messages.map((m) => String(m.content));
+  assert.equal(second.some((c) => c.includes("my cat is called Momo")), true, "earlier user message is in the request");
+  assert.equal(second.some((c) => c.startsWith("reply 1")), true, "earlier answer is in the request");
+
+  // 2. tools used are remembered beside the answer, not inside the text shown on screen
+  mode = "tool"; n = 0;
+  await a.J.brain.ask("do the thing", { system: "SYS" });
+  const h = a.J.brain.history();
+  assert.equal(h.at(-1).tools, "echo → TOOL OK");
+  assert.equal(h.at(-1).content.includes("tools used"), false);
+  mode = "ok";
+  await a.J.brain.ask("and now?", { system: "SYS" });
+  assert.equal(bodies.at(-1).messages.some((m) => String(m.content).includes("[tools used: echo")), true, "the model is told what it did last time");
+
+  // 3. an interrupted turn is not forgotten
+  mode = "abort";
+  await assert.rejects(a.J.brain.ask("remind me about the exam", { system: "SYS" }), (e) => e.name === "AbortError");
+  const hh = a.J.brain.history();
+  assert.equal(hh.at(-2).content, "remind me about the exam");
+  assert.equal(hh.at(-1).content.includes("interrupted"), true);
+
+  // 4. voice lines go into the same conversation
+  a.J.brain.remember("user", "voice: play something");
+  a.J.brain.remember("assistant", "voice: playing it");
+  assert.equal(a.J.brain.history().at(-1).content, "voice: playing it");
+  assert.equal(a.J.brain.recap(4).includes("voice: play something"), true);
+
+  // 5. far more history than fits: old chat becomes a digest in the system prompt, nothing crashes
+  mode = "ok";
+  for (let i = 0; i < 170; i++) a.J.brain.remember(i % 2 ? "assistant" : "user", "msg-" + i + " hello");
+  assert.equal(a.J.brain.history().length <= 160, true);
+  await a.J.brain.ask("summarise", { system: "SYS" });
+  const sys = bodies.at(-1).messages[0].content;
+  assert.equal(sys.includes("EARLIER IN THIS CONVERSATION"), true);
+  assert.equal(sys.includes("msg-1"), true);
+  // background agents never read or touch the chat
+  const len = a.J.brain.history().length;
+  await a.J.brain.ask("bg", { system: "SYS", isolated: true });
+  assert.equal(a.J.brain.history().length, len);
+  assert.equal(bodies.at(-1).messages[0].content.includes("EARLIER IN THIS CONVERSATION"), false);
+});
+
+test("brain: running out of tool rounds still ends with a report, and a tool-less verdict is forgotten after a while", async () => {
+  let n = 0;
+  const a = brainBoot(async (url, opt = {}) => {
+    const b = JSON.parse(opt.body || "{}");
+    n++;
+    if (b.tools) return sseReply([{ choices: [{ delta: { tool_calls: [{ index: 0, id: "c" + n, function: { name: "echo", arguments: "{}" } }] } }] }]);
+    return sseReply([{ choices: [{ delta: { content: "I did the steps; one is left." } }] }]);
+  });
+  a.run("js/registry.js");
+  a.J.reg.add("test", [{ type: "function", function: { name: "echo", description: "Echo.", parameters: { type: "object", properties: {} } } }], async () => "ok", { core: ["echo"] });
+  const r = await a.J.brain.ask("loop forever", { system: "SYS", maxRounds: 3 });
+  assert.equal(r, "I did the steps; one is left.");
+  assert.equal(a.J.brain.history().at(-1).content, "I did the steps; one is left.");
+});
+
+test("tool guide: Hindi and Hinglish find the right tool, every hinted tool exists, API key helpers work and never echo the key", async () => {
+  const a = boot();
+  a.run("js/util.js"); a.run("js/settings.js"); a.run("js/registry.js");
+  const mk = (name, description) => ({ type: "function", function: { name, description, parameters: { type: "object", properties: { x: { type: "string" } } } } });
+  a.J.reg.add("phone", [mk("phone_set_alarm", "Set an alarm for a clock time."), mk("phone_set_timer", "Start a countdown timer for a duration."), mk("phone_call", "Call a number.")], async () => "ok");
+  a.J.reg.add("online", [mk("get_weather", "Weather for a place."), mk("search_web", "Search the web.")], async () => "ok");
+  a.run("js/toolguide.js");
+  const first = (q) => a.J.reg.find(q).split("(")[0];
+  assert.equal(first("alarm lagao"), "phone_set_alarm");
+  assert.equal(first("अलार्म लगाओ"), "phone_set_alarm", "Devanagari is no longer stripped from the query");
+  assert.equal(first("kal subah utha dena"), "phone_set_alarm");
+  assert.equal(first("10 minute ka timer"), "phone_set_timer");
+  assert.equal(first("mausam kaisa hai"), "get_weather");
+  assert.equal(first("मौसम"), "get_weather");
+  assert.equal(first("pata karo"), "search_web");
+  assert.equal(/Use when:/.test(a.J.reg.find("alarm lagao")), true);
+  assert.equal(a.J.reg.catalog().includes("[also:"), true, "catalog lines carry other names");
+
+  // every tool the guide talks about really exists somewhere in the app
+  const files = fs.readdirSync(path.join(WWW, "js")).filter((f) => f.endsWith(".js") && f !== "toolguide.js");
+  const src = files.map((f) => read("js/" + f)).join("\n");
+  const own = ["list_my_tools", "api_key_guide", "api_key_save"];
+  const missing = Object.keys(a.J.guide.HINTS).filter((n) => !own.includes(n) && !src.includes('"' + n + '"') && !(n.startsWith("phone_") && src.includes('fn("' + n.slice(6) + '"')));
+  assert.deepEqual(missing, [], "hints for tools that do not exist: " + missing.join(", "));
+
+  // abilities listing and API-key helpers
+  const mine = await a.J.reg.run("list_my_tools", {});
+  assert.equal(mine.includes("phone_set_alarm"), true);
+  assert.equal((await a.J.reg.run("api_key_guide", { provider: "ग्रोक ka api" })).includes("https://console.groq.com/keys"), true);
+  assert.equal((await a.J.reg.run("api_key_guide", { provider: "OpenAI" })).includes("platform.openai.com/api-keys"), true);
+  assert.equal((await a.J.reg.run("api_key_guide", { provider: "someunknownco" })).includes("search_web"), true, "unknown provider: told how to find it");
+  const secret = "gsk_ABCDEFGHIJKLMNOP1234";
+  const saved = await a.J.reg.run("api_key_save", { provider: "groq", key: secret, use: true });
+  assert.equal(saved.includes(secret), false, "the key is never echoed");
+  assert.equal(a.J.settings.active().key, secret);
+  assert.equal(a.J.settings.active().provider, "groq");
+  assert.equal((await a.J.reg.run("api_key_save", { provider: "mistral", key: "abcdefgh12345678" })).startsWith("ERROR"), true, "a provider without a preset needs a model");
+  const m = await a.J.reg.run("api_key_save", { provider: "mistral", key: "abcdefgh12345678", model: "mistral-small-latest", use: true });
+  assert.equal(m.startsWith("ERROR"), false);
+  assert.equal(a.J.settings.active().base, "https://api.mistral.ai/v1");
+  assert.equal((await a.J.reg.run("api_key_save", { provider: "github", key: "ghp_abcdefghijklmnop" })).includes("GitHub"), true);
+  assert.equal(a.J.settings.get().ghToken, "ghp_abcdefghijklmnop");
+  assert.equal((await a.J.reg.run("api_key_save", { provider: "groq", key: "short" })).startsWith("ERROR"), true);
+
+  // wiring: the system prompt and the page load it
+  assert.equal(read("js/persona.js").includes("J.guide.routing()"), true);
+  assert.equal(read("index.html").includes("js/toolguide.js"), true);
 });

@@ -308,8 +308,8 @@
     const ov = (a, r) => Math.max(0, Math.min(a[0] + w, r[0] + r[2]) - Math.max(a[0], r[0])) * Math.max(0, Math.min(a[1] + h, r[1] + r[3]) - Math.max(a[1], r[1]));
     let best = null, bc = 1e18;
     const mk = S.marks.filter((q) => !q.closing).flatMap((q) => [[q.box[0] - 4, q.box[1] - 4, q.box[2] + 8, q.box[3] + 8, 4], ...(q.tag ? [[q.tag.x, q.tag.y, q.tag.w, q.tag.h, 4]] : [])]);
-    const avoid = [...live().map((c) => [c.x, c.y, c.w, c.h, 8]), ...mk, ...S.busy.map((r) => [...r, 1]), [body.x - 34, body.y - 34, 68, 68, 2]];
-    for (const c of cands) { let cost = 0; for (const r of avoid) cost += ov(c, r) * (r[4] ?? 1); cost += Math.abs(c[1] - (pref ?? S.H * 0.3)) * 0.4 + Math.abs(c[0] + w / 2 - S.W / 2) * 0.05; if (cost < bc) { bc = cost; best = c; } }
+    const avoid = [...live().map((c) => [c.x, c.y, c.w, c.h, 8]), ...mk, ...S.busy.map((r) => [...r, 0.1]), [body.x - 34, body.y - 34, 68, 68, 2]]; // page text is only a soft hint (0.1): windows may use the whole screen, even over text
+    for (const c of cands) { let cost = 0; for (const r of avoid) cost += ov(c, r) * (r[4] ?? 1); cost += Math.abs(c[1] - (pref ?? S.H * 0.16)) * 0.4 + Math.abs(c[0] + w / 2 - S.W / 2) * 0.05; if (cost < bc) { bc = cost; best = c; } }
     const onCards = live().reduce((s, c) => s + ov(best, [c.x, c.y, c.w, c.h]), 0);
     const onPage = [...S.busy, ...mk.map((r) => r.slice(0, 4))].reduce((s, r) => s + ov(best, r), 0);
     return [best[0], best[1], onCards, onPage];
@@ -375,7 +375,7 @@
     }
     // room for it: if it would cover another window, the oldest windows leave first
     let pos = place(w, c.h, spec.prefY), guard = 0;
-    while (spec.x == null && (pos[2] > 0.1 * w * c.h || pos[3] > 0.12 * w * c.h) && guard++ < 4) { const old = live().sort((a, b) => a.t0 - b.t0)[0]; if (!old) break; old.closing = now(); pos = place(w, c.h, spec.prefY); }
+    while (spec.x == null && pos[2] > 0.1 * w * c.h && guard++ < 4) { const old = live().sort((a, b) => a.t0 - b.t0)[0]; if (!old) break; old.closing = now(); pos = place(w, c.h, spec.prefY); }
     const [x, y] = spec.x != null ? [spec.x, spec.y] : pos;
     Object.assign(c, { x, y, caret: [Math.max(20, x - 4), y + 40] });
     c.t0 = now(); S.cards.push(c); S.gen++; touch(2);

@@ -1,3 +1,37 @@
+# fixed-5
+- **One explain tool.** `jarvis_explain` and `jarvis_show` are merged into `jarvis_show`: title + lines alone = a quick one-window answer, `steps` = the full scene (3D, graph, map, geometry, timeline, marks). The old name still works as an alias, so old chats do not break. Prompt, routing table and tool guide say "one tool".
+- **Accessibility "off again" bug.** The app only asked "is my service object alive right now". When Android had stopped the service (battery manager, swiping the app away) while the switch was still ON, it said "off" and you had to flip the switch. Now: `JarvisAccessibilityService.await()` reads the real switch from Android settings, waits up to 4 s for Android to reconnect it, and every check (screen tools, ink overlay, board over apps, hands) uses it. If the app was given `WRITE_SECURE_SETTINGS` once over adb (`adb shell pm grant com.mrsudarshan.jarvis android.permission.WRITE_SECURE_SETTINGS`) it also flips its own switch off/on to reconnect by itself. If it still cannot, the message says "the switch is ON but Android has not connected it" instead of asking you to switch it on. On OPPO also: lock the app in recents, battery = Unrestricted, allow auto-start, otherwise ColorOS force-stops it and Android switches the service off for real.
+- **Windows use the whole screen.** Page text used to count as "busy" so windows were pushed into the empty bottom strip, and older windows were closed to avoid covering text. Now text is only a soft hint; windows are spread from the top to the bottom and only avoid each other, the orb and the marks.
+- **Home icons (phone layout).** The phone layout hid every round icon. They are back as one tidy row under the top bar: Brain, Build, Hands, Floating orb, Live camera, Screen share (they glow green when on).
+- **Name on the chip.** Bigger: the chip is wider on a portrait phone, gaps between letters tighten first and the letters shrink only if the name still does not fit (up to 90% of the die, minimum 10 px).
+
+# fixed-4: explain tool first, one orb, icons
+- **Why only text appeared.** The brain was sent only `jarvis_explain` (title + lines) with every request; `jarvis_show` (3D model, molecule, graph, chart, map, geometry, timeline, steps) had to be found through find_tool, which it almost never did, and `draw` (the bottom-sheet board) was used to "explain", which is why text appeared at the bottom. Now `jarvis_show` is a core tool, described as the first choice for any explanation, `jarvis_explain` is for a single quick line, `draw` is for the board/notes/quiz only, and the system prompt and routing table say so. The brain is told it has 3D models.
+- **Orb comes up by itself.** When you leave the app (and "draw over other apps" is allowed) the floating orb starts; it goes away again when you come back, only if it was started this way. `AndroidBridge.setAutoOrb(false)` turns it off (default on).
+- **One orb.** An explain scene now starts from the floating orb's position and the floating orb hides while the scene plays, shows again when the scene ends.
+- **UI.** Phone chat greeting: your logo (black background removed, on white) replaces the asterisk. Home: round Brain / Build / Chat buttons stacked above the keyboard button (real brain icon back); right column from the bottom: settings, terminal, tools, screen share, floating orb, hands (camera stays top right). Board: the name on the chip shrinks to fit inside the die and the extra trailing dot is gone.
+- Tests: 31 pass. Not compiled or run on a phone: the small changes in `MainActivity.kt`, `OverlayOrbService.kt`, `JarvisAccessibilityService.kt` and `InkOverlay.kt` were reviewed by hand only.
+
+# 1.19b: lag fix (Android 9)
+- Intro: Skip button on every step, 260 particles at 1x density (was 850 at 2x), speech waits capped (2.5s start / 3.5s end).
+- Home defaults to the circuit board face in light mode once (perfV2); all backdrop-filter blur removed.
+- Transcript box now sits at the bottom of the home screen. Phone chat theme is green (dark/light). Phone top bar has Tools, Terminal, Settings icons.
+
+# Phone UI, coding agent, self-learning
+- **Two layouts.** TV (landscape, default) and a portrait phone UI with a Claude-style chat (markdown, code blocks with Copy, tool chips, drawer with saved chats). Switch with the button, Settings, or by saying "phone mode / TV mode" (`set_layout`). New `js/layout.js`, `js/md.js`, `js/chats.js`, `css/phone.css`.
+- **Files and shell like Termux.** New `js/fs.js` + `FsBridge.kt`: `fs_*` tools, `shell_run`, `shell_python`, `shell_install`. Needs "All files access" (Settings > Files card) for phone storage; `~` goes through the Termux engine (update it in Code Setup: `code_server.py` has new `/exec` and `/fsx`).
+- **Self-extending.** `tool_create`, `tool_alias_add`, `tool_list_custom`, `tool_delete` (`js/customtools.js`): Jarvis can add shell/recipe/prompt tools and nicknames on request; saved in the vault.
+- **Auto-learn.** `js/learn.js` saves durable facts from the chat by itself (no secrets), `learn_now`; switch in Memory tab.
+- Fixed: native terminal output was always empty. "JARVIS" -> "StonicX" in tool error strings.
+- Tests: 31 pass (`node --test tests/agent.mjs tests/run.mjs`). MainActivity.kt not compiled, nothing run on a phone.
+
+# Agent brain fixes (memory, tool knowledge, API keys)
+- **Chat memory.** The model now gets 40 earlier messages (was 24) word for word, plus a short digest of everything older (up to 160 stored messages, older ones folded into a rolling digest instead of being dropped). A turn that is interrupted (you spoke again) or fails is saved too, with a note, so the next message still has context; before, it vanished. The tools used in a turn are kept beside the answer (`tools` field, not shown on the chat screen) and sent back as `[tools used: ...]`. Voice (Gemini Live) lines now go into the same history, and a Live session starts with a recap of the conversation. Today's daily note is loaded into the prompt (only yesterday's was). If the model runs out of tool rounds it now ends with a short report instead of silence. A model that once rejected tools is retried after 10 minutes instead of never.
+- **Tool knowledge.** New `js/toolguide.js`: other names (English, Hindi, Hinglish) and a use-when line for about 150 tools; a routing table in every system prompt; `list_my_tools` ("what can you do"). `find_tool` used to delete every Hindi letter from the query and could only match English words in the descriptions; it now reads Devanagari and searches the other names. To teach the agent a new tool or nickname, add one line to `HINTS`.
+- **API keys.** `api_key_guide(provider)` knows where to create a key for about 18 providers (page, menu path, key prefix, base address) and how to look up unknown ones; `api_key_save` stores a key the user gave in Settings (never echoes it). The prompt has the step-by-step flow (open page, guide taps, user copies, save, test).
+- `jarvis_explain` is now one of the tools sent with every request.
+- Tests: 25 pass (`node --test tests/run.mjs`), 3 new. Nothing was compiled or tried on a phone.
+
 # ink phase 5b
 - Resting orb (settled beside the windows, or alone with nothing on screen) eases down to about 58% size; it keeps full size while the question bubble or typing is on. Cursor is smaller too (0.4 instead of 0.5, ring 21px).
 
@@ -266,3 +300,10 @@ Hands touch v1 is compiled in the signed 1.8 APK (versionCode 8) and copied to D
 - FIX: the six pixel faces (AI Girl, Sarah, Adrian, Rita X, Ultren, GlayOS) never opened: a misplaced quote in each `viz/faces/<name>/index.html` redirect was a JS syntax error (black screen).
 - Floating orb now shows the LED globe (`orb/ledorb.html`, transparent) and follows the live conversation (listening / thinking / speaking / voice level) through `LiveService.orbSink`.
 - Shows-you-how: new tool `point_at_screen` draws a pulsing LED ring + corner brackets + caption around a real button in any app (`GuideOverlay.kt`, touch-through) and waits until the user taps it (accessibility `typeViewClicked`). Also `clear_pointer`.
+
+## 1.20 (on fixed-5)
+- Phone top bar balanced: one button left (3-dot menu), one right (new chat).
+- 3-dot menu: chats, tools, terminal, build, brain, memory, settings, orb, artifact, copy, clear.
+- Orb removed from the icon row (Tools icon there instead); orb is also a tool (`orb`).
+- Board face restored behind the chat in phone mode (it was hidden); (DPR cap unchanged).
+- New tools: about_roamies, orb, set_wake_name, whats_new. Untested on device; no Kotlin changed.

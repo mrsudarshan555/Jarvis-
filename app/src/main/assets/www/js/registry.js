@@ -8,6 +8,13 @@
   var tools = {};      // name -> { schema, group, core }
   var groups = {};     // group -> { run(name,args)->Promise<string>, enabled() }
   var order = [];
+  var hints = {};      // name -> { aka: [other names a user may say, any language], when: "use when ..." } (toolguide.js)
+  // lower-case, keep letters and digits of ANY script (Hindi included), everything else becomes a space
+  function norm(s) {
+    var t = String(s || "").toLowerCase();
+    try { t = t.replace(/[^\p{L}\p{M}\p{N}_ ]+/gu, " "); } catch (e) { t = t.replace(/[^a-z0-9_\u0900-\u097f ]+/g, " "); }
+    return t.replace(/\s+/g, " ").trim();
+  }
 
   function nameOf(s) { return s.function.name; }
   function firstSentence(d) {
@@ -38,6 +45,15 @@
         tools[n] = { schema: s, group: group, core: core.indexOf(n) >= 0, hidden: !!opts.hidden };
       });
     },
+    // take a tool away again (custom tools the user deleted)
+    remove: function (name) {
+      if (!tools[name]) return false;
+      delete tools[name];
+      var i = order.indexOf(name); if (i >= 0) order.splice(i, 1);
+      delete hints[name];
+      return true;
+    },
+    owner: function (name) { return tools[name] ? tools[name].group : ""; },
     has: function (name) { return !!tools[name] && groups[tools[name].group].enabled(); },
     // schemas that go into every request
     visible: function () {
@@ -56,31 +72,39 @@
       var lines = [];
       order.forEach(function (n) {
         var t = tools[n];
-        if (!t.hidden && !t.core && groups[t.group].enabled()) lines.push(n + ": " + firstSentence(t.schema.function.description));
+        if (!t.hidden && !t.core && groups[t.group].enabled()) {
+          var h = hints[n], aka = h && h.aka && h.aka.length ? "  [also: " + h.aka.slice(0, 3).join(" / ") + "]" : "";
+          lines.push(n + ": " + firstSentence(t.schema.function.description) + aka);
+        }
       });
       return lines.join("\n");
     },
     // answer to find_tool
     find: function (query) {
-      var q = String(query || "").toLowerCase().replace(/[^a-z0-9_ ]+/g, " ").trim();
-      if (!q) return "ERROR: give a tool name or a topic, e.g. find_tool(\"battery\").";
-      var words = q.split(/\s+/).filter(Boolean), scored = [];
+      var q = norm(query);
+      if (!q) return "ERROR: give a tool name or a topic, e.g. find_tool(\"battery\") or find_tool(\"alarm lagao\").";
+      var words = q.split(" ").filter(Boolean), scored = [];
       order.forEach(function (n) {
         var t = tools[n];
         if (t.hidden || !groups[t.group].enabled()) return;
-        var hay = (n + " " + t.schema.function.description).toLowerCase(), sc = 0;
+        var h = hints[n] || {}, akaText = norm((h.aka || []).join(" | ")), whenText = norm(h.when || "");
+        var hay = norm(n + " " + t.schema.function.description), sc = 0;
         if (n === q.replace(/ /g, "_")) sc += 100;
+        (h.aka || []).forEach(function (a) { if (norm(a) === q) sc += 60; else if (norm(a).indexOf(q) >= 0) sc += 25; });
         words.forEach(function (w) {
           if (n.indexOf(w) >= 0) sc += 5;
+          if (akaText.indexOf(w) >= 0) sc += 6;
+          if (whenText.indexOf(w) >= 0) sc += 2;
           if (hay.indexOf(w) >= 0) sc += 1;
         });
         if (sc > 0) scored.push([sc, n]);
       });
       scored.sort(function (a, b) { return b[0] - a[0]; });
-      if (!scored.length) return "No tool matches \"" + query + "\". Check the catalog in your instructions.";
+      if (!scored.length) return "No tool matches \"" + query + "\". Try other words (English or Hindi), call list_my_tools to see every group, or check the catalog in your instructions.";
       return scored.slice(0, 6).map(function (x) {
-        var s = tools[x[1]].schema;
-        return usage(s) + "\n  " + String(s.function.description).replace(/\s+/g, " ").slice(0, 300);
+        var s = tools[x[1]].schema, h = hints[x[1]];
+        return usage(s) + "\n  " + String(s.function.description).replace(/\s+/g, " ").slice(0, 300) +
+          (h && h.when ? "\n  Use when: " + h.when : "");
       }).join("\n") + "\nCall one with run_tool(name, args).";
     },
     run: async function (name, args, ctx) {
@@ -95,6 +119,25 @@
       catch (e) { return "ERROR: " + (e && e.message || e); }
     },
     usage: function (name) { return tools[name] ? usage(tools[name].schema) : ""; },
+    // other names / use-when lines for tools, from toolguide.js
+    hint: function (map) { Object.keys(map || {}).forEach(function (n) { hints[n] = map[n]; }); },
+    hintOf: function (name) { return hints[name] || null; },
+    norm: norm,
+    // group -> [tool names] for what is switched on right now
+    groupsInfo: function () {
+      var g = {};
+      order.forEach(function (n) {
+        var t = tools[n];
+        if (t.hidden || !groups[t.group].enabled()) return;
+        (g[t.group] = g[t.group] || []).push(n);
+      });
+      return g;
+    },
+    describe: function (name) {
+      var t = tools[name]; if (!t) return "";
+      var h = hints[name];
+      return usage(t.schema) + " - " + firstSentence(t.schema.function.description) + (h && h.aka && h.aka.length ? "  [also: " + h.aka.slice(0, 4).join(" / ") + "]" : "");
+    },
     count: function () { return order.length; },
   };
 

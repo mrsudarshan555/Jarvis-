@@ -49,6 +49,7 @@ class OverlayOrbService : Service() {
     override fun onCreate() {
         super.onCreate()
         running = true
+        instance = this
         wm = getSystemService(Context.WINDOW_SERVICE) as WindowManager
         audio = getSystemService(Context.AUDIO_SERVICE) as AudioManager
         muted = audio.isStreamMute(AudioManager.STREAM_MUSIC)
@@ -357,6 +358,7 @@ class OverlayOrbService : Service() {
     }
 
     override fun onDestroy() {
+        if (instance === this) instance = null
         running = false
         com.mrsudarshan.jarvis.live.LiveService.orbSink = null
         try { if (this::root.isInitialized) wm.removeView(root) } catch (e: Exception) {}
@@ -369,6 +371,21 @@ class OverlayOrbService : Service() {
         const val NOTIF_ID = 9021
         @Volatile var running = false
             private set
+        @Volatile private var instance: OverlayOrbService? = null
+
+        /** Centre of the floating orb in dp (= CSS px), or null when it is not showing. The ink scene starts from here. */
+        fun centerDp(): FloatArray? {
+            val o = instance ?: return null
+            if (!o::root.isInitialized || o.root.visibility != View.VISIBLE) return null
+            val d = o.resources.displayMetrics.density
+            return floatArrayOf((o.params.x + o.size / 2f) / d, (o.params.y + o.dp(24) + o.size / 2f) / d)
+        }
+
+        /** Hide the floating orb while the ink scene shows its own (same) orb, show it again afterwards. */
+        fun setHidden(hide: Boolean) {
+            val o = instance ?: return
+            o.root.post { if (o::root.isInitialized) o.root.visibility = if (hide) View.INVISIBLE else View.VISIBLE }
+        }
 
         fun start(ctx: Context) {
             val i = Intent(ctx, OverlayOrbService::class.java)
